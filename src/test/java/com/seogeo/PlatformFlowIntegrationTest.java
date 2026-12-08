@@ -1,0 +1,162 @@
+package com.seogeo;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** End to end: register -> add site -> crawl a local test site through the job queue -> read pages. */
+@SpringBootTest(properties = {
+        "app.crawler.allow-private-hosts=true",
+        "app.crawler.delay-between-requests=0ms",
+        "app.jobs.poll-interval-ms=200"
+})
+@AutoConfigureMockMvc
+@Testcontainers
+class PlatformFlowIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
+
+    static HttpServer testSite;
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JsonMapper json;
+
+    @BeforeAll
+    static void startTestSite() throws IOException {
+        Map<String, String> pages = Map.of(
+                "/", "<html><head><title>Home</title><meta name=description content='Welcome'></head>"
+                        + "<body><h1>Home</h1><a href='/diensten'>Diensten</a><a href='/contact'>Contact</a>"
+                        + "<a href='/admin'>Admin</a></body></html>",
+                "/diensten", "<html><head><title>Diensten</title></head><body><h1>Diensten</h1>"
+                        + "<a href='/'>Home</a></body></html>",
+                "/contact", "<html><head><title>Contact</title><meta name=robots content=noindex></head>"
+                        + "<body>No h1 here</body></html>",
+                "/admin", "<html><body>secret</body></html>",
+                "/robots.txt", "User-agent: *\nDisallow: /admin\n");
+        testSite = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        testSite.createContext("/", ex -> {
+            String body = pages.get(ex.getRequestURI().getPath());
+            int code = body == null ? 404 : 200;
+            byte[] bytes = (body == null ? "not found" : body).getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders().add("Content-Type",
+                    ex.getRequestURI().getPath().endsWith(".txt") ? "text/plain" : "text/html; charset=utf-8");
+            ex.sendResponseHeaders(code, bytes.length);
+            ex.getResponseBody().write(bytes);
+            ex.close();
+        });
+        testSite.start();
+    }
+
+    @AfterAll
+    static void stopTestSite() {
+        testSite.stop(0);
+    }
+
+    @Test
+    void crawlsSiteEndToEnd() throws Exception {
+        String token = register("Acme BV", "owner@acme.test");
+        String siteUrl = "http://127.0.0.1:" + testSite.getAddress().getPort();
+
+        JsonNode site = call(post("/api/sites"), token, Map.of("url", siteUrl), 201);
+        String siteId = site.get("id").asString();
+
+        JsonNode crawl = call(post("/api/sites/" + siteId + "/crawls"), token, Map.of("maxPages", 10), 202);
+        assertThat(crawl.get("status").asString()).isEqualTo("QUEUED");
+        String crawlId = crawl.get("id").asString();
+
+        JsonNode done = awaitCrawl(crawlId, token);
+        assertThat(done.get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(done.get("pagesCrawled").asInt()).isEqualTo(3); // /admin is blocked by robots.txt
+
+        JsonNode pages = call(get("/api/crawls/" + crawlId + "/pages"), token, null, 200);
+        assertThat(pages.get("totalItems").asInt()).isEqualTo(3);
+        JsonNode contact = null;
+        for (JsonNode p : pages.get("items")) {
+            if (p.get("url").asString().endsWith("/contact")) {
+                contact = p;
+            }
+        }
+        assertThat(contact).isNotNull();
+        assertThat(contact.get("indexable").asBoolean()).isFalse();
+        assertThat(contact.get("h1Count").asInt()).isZero();
+    }
+
+    @Test
+    void tenantsCannotSeeEachOthersData() throws Exception {
+        String tokenA = register("Tenant A", "a@tenant.test");
+        String tokenB = register("Tenant B", "b@tenant.test");
+
+        String siteId = call(post("/api/sites"), tokenA, Map.of("url", "https://example.nl"), 201)
+                .get("id").asString();
+
+        mvc.perform(get("/api/sites/" + siteId).header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isNotFound());
+        assertThat(call(get("/api/sites"), tokenB, null, 200).size()).isZero();
+    }
+
+    @Test
+    void rejectsUnauthenticatedRequests() throws Exception {
+        mvc.perform(get("/api/sites")).andExpect(status().isUnauthorized());
+    }
+
+    private String register(String company, String email) throws Exception {
+        String body = json.writeValueAsString(Map.of("companyName", company, "email", email,
+                "password", "correct-horse-1"));
+        String res = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(res).get("accessToken").asString();
+    }
+
+    private JsonNode call(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder req,
+                          String token, Object body, int expectedStatus) throws Exception {
+        req.header("Authorization", "Bearer " + token);
+        if (body != null) {
+            req.contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+        }
+        String res = mvc.perform(req).andExpect(status().is(expectedStatus))
+                .andReturn().getResponse().getContentAsString();
+        return json.readTree(res);
+    }
+
+    private JsonNode awaitCrawl(String crawlId, String token) throws Exception {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
+        while (Instant.now().isBefore(deadline)) {
+            JsonNode c = call(get("/api/crawls/" + crawlId), token, null, 200);
+            String st = c.get("status").asString();
+            if (st.equals("COMPLETED") || st.equals("FAILED")) {
+                return c;
+            }
+            Thread.sleep(200);
+        }
+        throw new AssertionError("Crawl " + crawlId + " did not finish in time");
+    }
+
+}

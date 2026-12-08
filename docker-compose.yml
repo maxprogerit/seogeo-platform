@@ -1,0 +1,55 @@
+# Local dev stack.
+#   docker compose up -d postgres wordpress   -> DB + test WordPress, run the app from the IDE
+#   docker compose --profile app up -d --build -> everything in containers
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: seogeo
+      POSTGRES_USER: seogeo
+      POSTGRES_PASSWORD: seogeo
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seogeo -d seogeo"]
+      interval: 5s
+      retries: 10
+
+  # Publishing target for the content pipeline (milestone 4). http://localhost:8081
+  wordpress-db:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+      MARIADB_ROOT_PASSWORD: root
+    volumes: [wpdb:/var/lib/mysql]
+
+  wordpress:
+    image: wordpress:6
+    depends_on: [wordpress-db]
+    environment:
+      WORDPRESS_DB_HOST: wordpress-db
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DB_NAME: wordpress
+    ports: ["8081:80"]
+    volumes: [wpdata:/var/www/html]
+
+  app:
+    profiles: [app]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/seogeo
+      DB_USER: seogeo
+      DB_PASSWORD: seogeo
+      JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-0123456789}
+    ports: ["8080:8080"]
+
+volumes:
+  pgdata:
+  wpdb:
+  wpdata:

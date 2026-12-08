@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: seogeo-platform
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/seogeo}
+    username: ${DB_USER:seogeo}
+    password: ${DB_PASSWORD:seogeo}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+app:
+  jwt:
+    # HS256 secret, at least 32 bytes. Override in every real environment.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-please-0123456789}
+    ttl: 12h
+  jobs:
+    enabled: true
+    poll-interval-ms: 2000
+    batch-size: 4
+    max-concurrency: 8
+    stale-after: 15m
+  crawler:
+    user-agent: "SeoGeoBot/0.1 (+https://example.com/bot)"
+    timeout: 10s
+    delay-between-requests: 300ms
+    default-max-pages: 100
+    hard-max-pages: 500
+    # SSRF guard: never fetch private/loopback addresses in production.
+    allow-private-hosts: false
