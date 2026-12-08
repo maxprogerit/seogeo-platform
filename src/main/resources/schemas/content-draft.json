@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "metaDescription", "slug", "h1", "bodyHtml", "faq"],
+  "properties": {
+    "title": { "type": "string", "description": "SEO title, 30-60 characters, contains the target keyword." },
+    "metaDescription": { "type": "string", "description": "120-160 characters with a clear benefit and call to action." },
+    "slug": { "type": "string", "description": "lowercase-words-with-hyphens" },
+    "h1": { "type": "string" },
+    "bodyHtml": { "type": "string", "description": "Page body without <h1>. Allowed tags: h2, h3, p, ul, ol, li, strong, em, a, blockquote." },
+    "faq": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "answer"],
+        "properties": {
+          "question": { "type": "string" },
+          "answer": { "type": "string" }
+        }
+      }
+    }
+  }
+}

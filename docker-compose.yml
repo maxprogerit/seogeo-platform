@@ -47,6 +47,8 @@ services:
       DB_USER: seogeo
       DB_PASSWORD: seogeo
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-0123456789}
+      CRYPTO_KEY: ${CRYPTO_KEY:-ZGV2LW9ubHktY3J5cHRvLWtleS0zMi1ieXRlcy0hISE=}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports: ["8080:8080"]
 
 volumes:

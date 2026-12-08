@@ -57,3 +57,6 @@ app:
       "[gpt-5.4-nano]":
         input-per-million: 0.20
         output-per-million: 1.25
+  crypto:
+    # base64 of 32 random bytes: openssl rand -base64 32. Override in every real environment.
+    key: ${CRYPTO_KEY:ZGV2LW9ubHktY3J5cHRvLWtleS0zMi1ieXRlcy0hISE=}

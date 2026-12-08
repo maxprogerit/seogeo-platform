@@ -2,6 +2,8 @@ package com.seogeo.site;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -26,6 +28,17 @@ public class Site {
 
     private String name;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "review_mode", nullable = false)
+    private ReviewMode reviewMode = ReviewMode.APPROVE_ALL;
+
+    @Column(name = "spot_check_percent", nullable = false)
+    private int spotCheckPercent = 20;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "publish_status", nullable = false)
+    private PublishStatus publishStatus = PublishStatus.DRAFT;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -47,4 +60,13 @@ public class Site {
     public String getHost() { return host; }
     public String getName() { return name; }
     public Instant getCreatedAt() { return createdAt; }
+    public ReviewMode getReviewMode() { return reviewMode; }
+    public int getSpotCheckPercent() { return spotCheckPercent; }
+    public PublishStatus getPublishStatus() { return publishStatus; }
+
+    public void updateSettings(ReviewMode reviewMode, int spotCheckPercent, PublishStatus publishStatus) {
+        this.reviewMode = reviewMode;
+        this.spotCheckPercent = spotCheckPercent;
+        this.publishStatus = publishStatus;
+    }
 }

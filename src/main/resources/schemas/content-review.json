@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["brandFitScore", "toneIssues", "unsupportedClaims", "otherIssues", "verdict", "revisionInstructions"],
+  "properties": {
+    "brandFitScore": { "type": "integer", "description": "1-10: how well the text matches the brand's tone and positioning." },
+    "toneIssues": { "type": "array", "items": { "type": "string" } },
+    "unsupportedClaims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "reason"],
+        "properties": {
+          "claim": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "otherIssues": { "type": "array", "items": { "type": "string" } },
+    "verdict": { "type": "string", "enum": ["PASS", "REVISE"] },
+    "revisionInstructions": { "type": "string" }
+  }
+}

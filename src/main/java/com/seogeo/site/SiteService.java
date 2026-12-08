@@ -40,6 +40,13 @@ public class SiteService {
     }
 
     @Transactional
+    public Site updateSettings(UUID tenantId, UUID siteId, SiteDtos.SettingsRequest req) {
+        Site site = get(tenantId, siteId);
+        site.updateSettings(req.reviewMode(), req.spotCheckPercent(), req.publishStatus());
+        return site;
+    }
+
+    @Transactional
     public void delete(UUID tenantId, UUID siteId) {
         sites.delete(get(tenantId, siteId));
     }

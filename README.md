@@ -4,7 +4,7 @@ A multi-tenant SaaS backend that helps small businesses get found in Google **an
 
 It crawls a business website, audits it for technical SEO and AI-readiness, builds a brand profile, generates and validates content with LLMs, publishes it to WordPress, and tracks how often AI assistants mention the brand.
 
-> Status: **M1-M3 done.** Auth, multi-tenancy, job queue, crawler, a 34-rule SEO / AI-readiness audit, and an LLM brand profile with grounding checks and per-tenant cost tracking. 26 unit and integration tests.
+> Status: **M1-M4 done.** Crawler, 34-rule SEO / AI-readiness audit, grounded LLM brand profile, and a content pipeline that writes, checks, reviews and publishes pages to WordPress, with per-tenant LLM cost control. 40 unit and integration tests.
 
 ## Stack
 
@@ -55,6 +55,25 @@ crawl pages ─► PageSelector ─► LLM (strict JSON schema) ─► Grounding
 
 Set `OPENAI_API_KEY` to run against the real API; `LLM_MODEL` and prices are in `application.yml`.
 
+### Content pipeline
+
+```
+request ─► context (brand profile, crawl: link candidates, existing pages) ─► draft (LLM)
+        ─► sanitize HTML ─► SEO checklist ─► AI editor review (LLM) ─┬─ clean ─► version
+                                                                     └─ problems ─► 1 revision ─► version
+version ─► review policy ─┬─ needs human ─► NEEDS_REVIEW ─► approve / reject / revise / edit
+                          └─ auto-approved ─► WordPress (draft or live)
+```
+
+- **Three independent quality gates.** A deterministic checklist in Java (lengths, keyword placement, word count, headings, FAQ, links), near-duplicate detection against every existing page (5-word shingles, Jaccard), and a second LLM acting as editor that lists unsupported claims and tone problems against the brand profile. Hard failures block automatic approval.
+- **No invented URLs or facts.** Internal links must point to pages found in the crawl; claims the editor cannot trace to the brand profile are a hard failure.
+- **Bounded cost.** At most 4 LLM calls per version (draft, review, one revision, review). Human edits are re-checked without any LLM call. If the revision scores worse, the better version is kept.
+- **Review modes.** `APPROVE_ALL`; `SPOT_CHECK` (a deterministic sample of clean pages still goes to a human); `AUTOPILOT` (only pages that pass every gate). Failing content always waits for a person.
+- **Safe publishing.** LLM HTML is sanitized with an allowlist before it reaches a customer's site. JSON-LD (`LocalBusiness`/`Organization`, `WebPage`, `FAQPage`) is generated in code from verified data, not by the model. Optimizations of existing pages always arrive in WordPress as a separate draft: live content is never overwritten automatically.
+- **Credentials.** WordPress application passwords are verified before saving, encrypted with AES-256-GCM (`CRYPTO_KEY`), and never returned by the API. The CMS URL goes through the same SSRF guard as the crawler.
+
+**WordPress setup:** create an application password (Users → Profile → Application Passwords) for a user who can publish pages, and copy [`wordpress/seogeo-connector.php`](wordpress/seogeo-connector.php) to `wp-content/mu-plugins/`. Core WordPress has no REST field for the meta description; the plugin registers the SEO title, meta description and JSON-LD fields and prints them in `<head>` (Yoast / Rank Math keep control of title and description if active). For local testing, `docker compose up -d wordpress` runs WordPress at http://localhost:8081.
+
 ### Audit
 
 34 rules in three categories, each scored 0-100 (overall = 40% technical, 35% on-page, 25% AI readiness). A page-level issue costs `weight × (0.3 + 0.7 × share of affected pages)`; site-level issues cost the full weight (critical 30, high 15, medium 7, low 3).
@@ -104,6 +123,12 @@ Tests (Docker must be running for Testcontainers):
 | GET / PUT | `/api/sites/{id}/brand-profile` | Current profile / save a user correction as a new version |
 | GET | `/api/sites/{id}/brand-profile/versions` | Version history (AI and user) |
 | GET | `/api/usage/llm?days=30` | LLM calls, tokens and cost per purpose and model |
+| PUT | `/api/sites/{id}/settings` | Review mode (`APPROVE_ALL`, `SPOT_CHECK`, `AUTOPILOT`), spot-check %, publish as `DRAFT` or `LIVE` |
+| PUT / GET / DELETE | `/api/sites/{id}/cms` | Connect WordPress (verified before saving; password write-only) |
+| POST / GET | `/api/sites/{id}/content` | Request a page (`NEW_PAGE` or `OPTIMIZE_PAGE` + keyword) / list, filter by `?status=` |
+| GET / PUT | `/api/content/{id}` | Page with current version, checks and editor review / save a human edit as a new version |
+| GET | `/api/content/{id}/versions` | Version history |
+| POST | `/api/content/{id}/approve`, `/reject`, `/revise`, `/publish` | Review actions; `revise` takes instructions for the AI |
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
@@ -119,6 +144,7 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
 - [ ] **M2.1** Core Web Vitals via PageSpeed Insights API
 - [x] **M3. Brand profile:** structured output, grounding validation with repair, versioned prompts and profiles, cost tracking and daily budget
 - [ ] **M3.1** Live tuning of the prompt on real sites (needs API key)
-- [ ] **M4. Content pipeline:** generate → validate (brand fit, SEO checklist, duplication) → review (approve all / spot-check / autopilot) → WordPress publishing with meta + JSON-LD
+- [x] **M4. Content pipeline:** generate → checklist + duplicate check + AI editor → one revision → review modes → WordPress publishing with SEO meta and JSON-LD
+- [ ] **M4.1** Keyword research (DataForSEO) to suggest which pages to create or optimize
 - [ ] **M5. GEO tracking:** scheduled prompt sets across several LLMs, N runs per prompt, mention rate, citations, share of voice vs competitors
 - [ ] **M6. Dashboard + cost tracking:** React UI, LLM/API cost per tenant, deploy, demo video

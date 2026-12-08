@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -41,6 +42,12 @@ public class SiteController {
     @GetMapping("/{id}")
     public SiteDtos.SiteResponse get(@PathVariable UUID id) {
         return SiteDtos.SiteResponse.from(siteService.get(currentUser.tenantId(), id));
+    }
+
+    @PutMapping("/{id}/settings")
+    public SiteDtos.SiteResponse updateSettings(@PathVariable UUID id,
+                                                @Valid @RequestBody SiteDtos.SettingsRequest req) {
+        return SiteDtos.SiteResponse.from(siteService.updateSettings(currentUser.tenantId(), id, req));
     }
 
     @DeleteMapping("/{id}")
