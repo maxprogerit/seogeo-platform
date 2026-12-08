@@ -62,14 +62,24 @@ public class ContentPipeline {
         }
 
         conversation.add(Message.assistant(first.content()));
+        // Models tend to shorten a page when asked to fix it, which then fails the word count: say so explicitly.
         conversation.add(Message.user("Revise the page. Fix every point below and return the complete page.\n- "
-                + String.join("\n- ", v1.quality().problemsForRevision())));
+                + String.join("\n- ", v1.quality().problemsForRevision())
+                + "\nKeep the body at least " + (ctx.minWords() + 200) + " words: rewrite the weak parts, do not just cut them."));
         LlmResponse second = draftCall(tenantId, system, conversation);
         Evaluated v2 = evaluate(tenantId, second.content(), ctx);
         calls += 2;
         // Keep the better of the two if the revision made things worse.
-        Evaluated best = v2.quality().score() >= v1.quality().score() ? v2 : v1;
+        Evaluated best = preferRevision(v1.quality(), v2.quality()) ? v2 : v1;
         return new Result(best.draft(), best.quality(), second.model(), calls);
+    }
+
+    /** A revision that breaks a required check loses to an original that passed them, whatever the score. */
+    static boolean preferRevision(QualityReport original, QualityReport revision) {
+        if (original.hardChecksPassed() != revision.hardChecksPassed()) {
+            return revision.hardChecksPassed();
+        }
+        return revision.score() >= original.score();
     }
 
     /** Re-check a human-edited draft. No LLM calls: editor review is skipped for human text. */
