@@ -1,10 +1,11 @@
-FROM eclipse-temurin:21-jdk AS build
+# Build with the official Maven image instead of ./mvnw: the wrapper script breaks when a Windows
+# checkout converts it to CRLF line endings, and the image already caches Maven itself.
+FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
-COPY .mvn .mvn
-COPY mvnw pom.xml ./
-RUN ./mvnw -q dependency:go-offline
+COPY pom.xml ./
+RUN mvn -q -B dependency:go-offline
 COPY src src
-RUN ./mvnw -q package -DskipTests
+RUN mvn -q -B package -DskipTests
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
