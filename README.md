@@ -157,7 +157,7 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
   from being reclaimed. At the daily LLM budget the run stops and is marked `PARTIAL`.
 - Honest limit: the API model without browsing is not the same as the ChatGPT app with web search. It measures what the
   model knows about the brand, which is the slow-moving part GEO work tries to change. Cost: about $0.003 per answer
-  with gpt-5.4-mini at ~300 tokens, so 30 prompts × 3 samples weekly ≈ $1.2/month per site.
+  with gpt-5.4-mini at ~600 output tokens, so 30 prompts × 3 samples weekly ≈ $1.2/month per site.
 
 ## Roadmap
 
