@@ -6,9 +6,13 @@ A multi-tenant SaaS (Spring Boot API + React dashboard) that helps small busines
 
 It crawls a business website, audits it for technical SEO and AI-readiness, builds a brand profile, generates and validates content with LLMs, publishes it to WordPress, and tracks how often AI assistants mention the brand.
 
-> Status: **M1-M6.1 done.** Crawler, 34-rule SEO / AI-readiness audit, grounded LLM brand profile, a content pipeline that writes, checks, reviews and publishes pages to WordPress, AI visibility tracking with confidence intervals, per-tenant LLM cost control, a React dashboard, CI and a ready-to-run hosted demo setup. Checked end to end against the OpenAI API (results below). 60 unit and integration tests.
+> Status: **M1-M6.2 done.** Crawler, 34-rule SEO / AI-readiness audit, grounded LLM brand profile, a content pipeline that writes, checks, reviews and publishes pages to WordPress, AI visibility tracking with confidence intervals, per-tenant LLM cost control, a React dashboard, CI and a ready-to-run hosted demo setup. Checked end to end against the OpenAI API (results below). 63 backend tests and 12 Playwright end-to-end tests.
 
-![Overview](docs/screenshots/overview.png)
+![SEO + GEO Platform](docs/portfolio/1-cover.jpg)
+
+| AI visibility tracking | Fact-checked AI content |
+|---|---|
+| ![AI visibility](docs/portfolio/2-ai-visibility.jpg) | ![Content](docs/portfolio/3-content.jpg) |
 
 **Try it in one command, no API key needed:**
 
@@ -144,6 +148,11 @@ Findings that changed the code:
   from these real answers.
 - A proxy returned JSON as `application/octet-stream`; the client now reads bytes and treats unreadable bodies as
   retryable.
+- When the AI editor asked for changes, the model shortened the page below the word minimum and the pipeline kept
+  the revision because its score was higher. A revision now has to keep the required checks to win, and the request
+  states the minimum length.
+- The AI editor is stricter than it should be about "unsupported claims": it sometimes lists a claim and calls it
+  supported in the same breath. Open item for prompt tuning (M3.1).
 - One draft opens with a keyword-stuffed sentence ("Need an emergency plumber Amsterdam homeowners can call…"): the
   exact-match keyword check pushes the model there. Open item: allow close variants in the intro check.
 
