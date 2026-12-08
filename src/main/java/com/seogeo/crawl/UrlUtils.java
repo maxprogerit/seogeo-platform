@@ -59,6 +59,17 @@ public final class UrlUtils {
         return host.regionMatches(true, 0, "www.", 0, 4) ? host.substring(4) : host;
     }
 
+    /** Comparison key ignoring scheme and "www.": http/https and www/non-www variants match. */
+    public static String comparisonKey(String url) {
+        URI u = parseHttp(url);
+        if (u == null) {
+            return url;
+        }
+        String n = normalize(u);
+        String rest = n.substring(n.indexOf("://") + 3);
+        return rest.regionMatches(true, 0, "www.", 0, 4) ? rest.substring(4) : rest;
+    }
+
     public static boolean looksLikeAsset(URI u) {
         String path = u.getPath() == null ? "" : u.getPath().toLowerCase(Locale.ROOT);
         int dot = path.lastIndexOf('.');

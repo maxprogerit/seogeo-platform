@@ -20,6 +20,8 @@ final class PageAnalyzer {
     private static final Pattern TYPE_FIELD = Pattern.compile("\"@type\"\\s*:\\s*(\"[^\"]+\"|\\[[^\\]]*\\])");
     private static final Pattern QUOTED = Pattern.compile("\"([^\"]+)\"");
 
+    static final int MAX_CONTENT_CHARS = 20_000;
+
     private PageAnalyzer() {
     }
 
@@ -84,7 +86,24 @@ final class PageAnalyzer {
                 doc.selectFirst("meta[name=viewport]") != null,
                 images.size(),
                 missingAlt,
+                mainText(doc),
                 List.copyOf(outlinks));
+    }
+
+    /** Body text with page chrome removed: what an LLM should read about the business. */
+    static String mainText(Document doc) {
+        if (doc.body() == null) {
+            return null;
+        }
+        Element body = doc.body().clone();
+        body.select("script, style, noscript, template, svg, iframe, nav, header, footer, form, "
+                + "[role=navigation], [aria-hidden=true], .cookie, #cookie-banner").remove();
+        Element main = body.selectFirst("main, [role=main], article");
+        String text = (main != null ? main : body).text().trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        return text.length() > MAX_CONTENT_CHARS ? text.substring(0, MAX_CONTENT_CHARS) : text;
     }
 
     private static boolean noindex(String directives) {

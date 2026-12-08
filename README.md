@@ -4,7 +4,7 @@ A multi-tenant SaaS backend that helps small businesses get found in Google **an
 
 It crawls a business website, audits it for technical SEO and AI-readiness, builds a brand profile, generates and validates content with LLMs, publishes it to WordPress, and tracks how often AI assistants mention the brand.
 
-> Status: **M1 and M2 done.** Auth, multi-tenancy, job queue, crawler and a 34-rule technical / on-page / AI-readiness audit with scoring, covered by unit and integration tests.
+> Status: **M1-M3 done.** Auth, multi-tenancy, job queue, crawler, a 34-rule SEO / AI-readiness audit, and an LLM brand profile with grounding checks and per-tenant cost tracking. 26 unit and integration tests.
 
 ## Stack
 
@@ -14,6 +14,7 @@ It crawls a business website, audits it for technical SEO and AI-readiness, buil
 | DB | PostgreSQL 16, Flyway | One store for data **and** the job queue |
 | Auth | Spring Security, JWT (HS256) | Stateless API, tenant id carried in the token |
 | Crawling | jsoup | HTML parsing with manual redirect handling |
+| LLM | OpenAI Chat Completions, Structured Outputs | Strict JSON schema; provider behind an interface |
 | Tests | JUnit 5, Testcontainers | Integration tests run against real Postgres |
 | Local env | Docker Compose | Postgres + WordPress as the publishing target |
 
@@ -35,6 +36,24 @@ Modular monolith: one deployable, packages split by feature (`auth`, `site`, `cr
 - **Polite crawling.** robots.txt (`User-agent: *` group), delay between requests, page cap per crawl, identifiable User-Agent.
 - **Idempotent jobs.** A retried crawl wipes the pages of its previous attempt before starting.
 - **Audit engine is a pure function.** `AuditEngine.run(AuditInput)` takes crawl facts plus robots.txt / sitemap / llms.txt and returns findings and scores, with no DB or network inside, so every rule is unit-tested. Issue titles and fixes live in the `IssueType` catalog in code; the DB stores codes and measured facts only.
+
+### LLM pipeline (brand profile)
+
+```
+crawl pages ─► PageSelector ─► LLM (strict JSON schema) ─► GroundingValidator ─┬─ ok ─► store v{n}
+  (home, about,    (≤12 pages,                               (Bean Validation,  └─ problems ─► 1 repair call
+   services...)     60k chars)                                cited URLs exist,       └─ still bad ─► strip
+                                                              phone/email in text)       unverified facts + warn
+```
+
+- **Grounding over trust.** Each service and USP must cite one of the pages the model was given; phone and email must appear in the page text. One repair round with the exact problems, then anything still unverifiable is removed and listed as a warning. Nothing invented reaches the database.
+- **Prompt injection.** Page text is wrapped in `<page>` tags (closing tags inside content are defused) and the prompt treats it as untrusted data.
+- **Prompts are code.** `resources/prompts/brand-profile/v1.md`; the version is stored with every call and every profile.
+- **Cost control.** Every call, failed ones included, is logged in `llm_calls` with tokens and USD cost. A per-tenant daily budget stops calls before they happen. Non-retryable failures (budget, refusal, invalid answer) fail the job at once instead of paying for retries.
+- **Versioned profiles.** AI output and user edits are immutable versions; the latest READY one is current.
+- **Tests without spending money.** The integration test runs a fake OpenAI server and asserts on the exact request: model, strict schema, auth header, page framing, the repair message, and the resulting cost.
+
+Set `OPENAI_API_KEY` to run against the real API; `LLM_MODEL` and prices are in `application.yml`.
 
 ### Audit
 
@@ -81,6 +100,10 @@ Tests (Docker must be running for Testcontainers):
 | GET | `/api/sites/{id}/audits` | Audit history |
 | GET | `/api/sites/{id}/audits/latest` | Latest report: scores + prioritized issues with fixes |
 | GET | `/api/audits/{id}` | Report by id |
+| POST | `/api/sites/{id}/brand-profile` | Generate a brand profile from the latest crawl (async) |
+| GET / PUT | `/api/sites/{id}/brand-profile` | Current profile / save a user correction as a new version |
+| GET | `/api/sites/{id}/brand-profile/versions` | Version history (AI and user) |
+| GET | `/api/usage/llm?days=30` | LLM calls, tokens and cost per purpose and model |
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
@@ -94,7 +117,8 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
 - [x] **M1. Skeleton:** auth, tenancy, sites, job queue, crawler, tests, Docker
 - [x] **M2. Technical audit:** 34 rules, category scores, prioritized issues with fixes, runs automatically after each crawl
 - [ ] **M2.1** Core Web Vitals via PageSpeed Insights API
-- [ ] **M3. Brand profile:** LLM structured output (tone, services, audiences, USPs, area, competitors), versioned prompts
+- [x] **M3. Brand profile:** structured output, grounding validation with repair, versioned prompts and profiles, cost tracking and daily budget
+- [ ] **M3.1** Live tuning of the prompt on real sites (needs API key)
 - [ ] **M4. Content pipeline:** generate → validate (brand fit, SEO checklist, duplication) → review (approve all / spot-check / autopilot) → WordPress publishing with meta + JSON-LD
 - [ ] **M5. GEO tracking:** scheduled prompt sets across several LLMs, N runs per prompt, mention rate, citations, share of voice vs competitors
 - [ ] **M6. Dashboard + cost tracking:** React UI, LLM/API cost per tenant, deploy, demo video

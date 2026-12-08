@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["businessName", "summary", "language", "toneOfVoice", "services", "targetAudiences", "usps",
+               "serviceArea", "contact", "competitorsMentioned", "missingInformation"],
+  "properties": {
+    "businessName": { "type": "string" },
+    "summary": { "type": "string", "description": "What the business does, for whom and where, in 1-2 sentences." },
+    "language": { "type": "string", "description": "ISO 639-1 code of the website's main language, e.g. nl." },
+    "toneOfVoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "formality", "addressesReaderAs", "traits"],
+      "properties": {
+        "description": { "type": "string" },
+        "formality": { "type": "string", "enum": ["formal", "neutral", "informal"] },
+        "addressesReaderAs": { "type": "string", "enum": ["formal_you", "informal_you", "none"],
+          "description": "Dutch u = formal_you, je/jij = informal_you; German Sie/du likewise." },
+        "traits": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description", "sourceUrl"],
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "sourceUrl": { "type": "string", "description": "URL of the page where this service is described." }
+        }
+      }
+    },
+    "targetAudiences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "needs"],
+        "properties": {
+          "name": { "type": "string" },
+          "needs": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "usps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "sourceUrl"],
+        "properties": {
+          "claim": { "type": "string" },
+          "sourceUrl": { "type": "string" }
+        }
+      }
+    },
+    "serviceArea": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["isLocalBusiness", "primaryLocation", "areas"],
+      "properties": {
+        "isLocalBusiness": { "type": "boolean" },
+        "primaryLocation": { "type": ["string", "null"] },
+        "areas": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "contact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phone", "email", "address"],
+      "properties": {
+        "phone": { "type": ["string", "null"] },
+        "email": { "type": ["string", "null"] },
+        "address": { "type": ["string", "null"] }
+      }
+    },
+    "competitorsMentioned": { "type": "array", "items": { "type": "string" } },
+    "missingInformation": { "type": "array", "items": { "type": "string" },
+      "description": "Facts a marketer would need that the pages do not state." }
+  }
+}

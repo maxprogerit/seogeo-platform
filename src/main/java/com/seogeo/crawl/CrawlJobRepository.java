@@ -16,6 +16,9 @@ public interface CrawlJobRepository extends JpaRepository<CrawlJob, UUID> {
 
     List<CrawlJob> findAllByTenantIdAndSiteIdOrderByCreatedAtDesc(UUID tenantId, UUID siteId);
 
+    Optional<CrawlJob> findFirstByTenantIdAndSiteIdAndStatusOrderByCreatedAtDesc(UUID tenantId, UUID siteId,
+                                                                                CrawlStatus status);
+
     boolean existsBySiteIdAndStatusIn(UUID siteId, Collection<CrawlStatus> statuses);
 
     @Modifying

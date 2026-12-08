@@ -6,7 +6,6 @@ import com.seogeo.crawl.RobotsRules;
 import com.seogeo.crawl.UrlUtils;
 import org.springframework.stereotype.Component;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -212,15 +211,8 @@ public class AuditEngine {
         out.add(new Finding(type, 1, List.of(), detail));
     }
 
-    /** Comparison key: ignores scheme and "www.", so http/https and www/non-www variants match. */
     static String norm(String url) {
-        URI u = UrlUtils.parseHttp(url);
-        if (u == null) {
-            return url;
-        }
-        String n = UrlUtils.normalize(u);
-        String rest = n.substring(n.indexOf("://") + 3);
-        return rest.regionMatches(true, 0, "www.", 0, 4) ? rest.substring(4) : rest;
+        return UrlUtils.comparisonKey(url);
     }
 
     private static boolean sameUrl(String a, String b) {

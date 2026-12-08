@@ -41,3 +41,19 @@ app:
     hard-max-pages: 500
     # SSRF guard: never fetch private/loopback addresses in production.
     allow-private-hosts: false
+  llm:
+    base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    # Locally: export OPENAI_API_KEY=... In the cloud dev env the proxy injects it.
+    api-key: ${OPENAI_API_KEY:}
+    model: ${LLM_MODEL:gpt-5.4-mini}
+    timeout: 120s
+    max-output-tokens: 8000
+    daily-budget-usd-per-tenant: 2.00
+    # USD per 1M tokens. Check https://openai.com/api/pricing before relying on these.
+    pricing:
+      "[gpt-5.4-mini]":
+        input-per-million: 0.75
+        output-per-million: 4.50
+      "[gpt-5.4-nano]":
+        input-per-million: 0.20
+        output-per-million: 1.25

@@ -9,12 +9,14 @@ public record PageSnapshot(
         String canonical, String metaRobots, Boolean indexable, Integer wordCount,
         Integer internalLinks, Integer externalLinks, Boolean hasJsonLd, List<String> schemaTypes,
         String htmlLang, Boolean hasViewport, Integer imageCount, Integer imagesMissingAlt,
+        /* Main text without navigation, header, footer and scripts; truncated. */
+        String contentText,
         /* Normalized, de-duplicated internal URLs (followable links, or the redirect target). */
         List<String> outlinks) {
 
     static PageSnapshot nonHtml(String url, int depth, Integer status, String contentType, Integer ms,
                                 List<String> outlinks) {
         return new PageSnapshot(url, depth, status, contentType, ms, null, null, null, null, null,
-                null, null, null, null, null, null, null, List.of(), null, null, null, null, outlinks);
+                null, null, null, null, null, null, null, List.of(), null, null, null, null, null, outlinks);
     }
 }

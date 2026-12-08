@@ -70,6 +70,10 @@ public class JobWorker {
         try {
             handler.handle(job);
             queue.markDone(job.id());
+        } catch (PermanentJobFailure e) {
+            log.warn("Job {} ({}) failed permanently: {}", job.id(), job.type(), e.getMessage());
+            queue.markFailed(new ClaimedJob(job.id(), job.type(), job.tenantId(), job.payload(),
+                    job.maxAttempts(), job.maxAttempts()), e.getMessage());
         } catch (Exception e) {
             log.warn("Job {} ({}) attempt {}/{} failed: {}", job.id(), job.type(),
                     job.attempts(), job.maxAttempts(), e.toString());

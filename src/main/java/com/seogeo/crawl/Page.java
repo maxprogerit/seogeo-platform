@@ -67,6 +67,8 @@ public class Page {
     @JdbcTypeCode(SqlTypes.ARRAY)
     @Column(name = "outlinks")
     private String[] outlinks;
+    @Column(name = "content_text")
+    private String contentText;
     @Column(name = "fetched_at", nullable = false)
     private Instant fetchedAt;
 
@@ -101,6 +103,7 @@ public class Page {
         this.imagesMissingAlt = s.imagesMissingAlt();
         this.schemaTypes = s.schemaTypes() == null ? new String[0] : s.schemaTypes().toArray(String[]::new);
         this.outlinks = s.outlinks() == null ? new String[0] : s.outlinks().toArray(String[]::new);
+        this.contentText = s.contentText();
         this.fetchedAt = Instant.now();
     }
 
@@ -121,6 +124,7 @@ public class Page {
     public Integer getExternalLinks() { return externalLinks; }
     public Boolean getHasJsonLd() { return hasJsonLd; }
     public Integer getResponseMs() { return responseMs; }
+    public String getContentText() { return contentText; }
     public String getHtmlLang() { return htmlLang; }
     public Boolean getHasViewport() { return hasViewport; }
     public Integer getH2Count() { return h2Count; }
