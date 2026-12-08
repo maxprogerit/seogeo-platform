@@ -36,7 +36,7 @@ class PageAnalyzerTest {
         assertThat(s.indexable()).isTrue();
         assertThat(s.internalLinks()).isEqualTo(3);
         assertThat(s.externalLinks()).isEqualTo(1);
-        assertThat(s.discoveredInternalUrls())
+        assertThat(s.outlinks())
                 .containsExactly("https://example.nl/contact", "https://www.example.nl/over");
     }
 

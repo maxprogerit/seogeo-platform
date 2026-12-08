@@ -1,7 +1,6 @@
 package com.seogeo.crawl;
 
 import org.jsoup.Connection;
-import org.jsoup.Jsoup;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -20,14 +19,12 @@ import java.util.function.Consumer;
 @Component
 public class Crawler {
 
-    private static final int MAX_BODY_BYTES = 5 * 1024 * 1024;
-
     private final CrawlerProperties props;
-    private final HostGuard guard;
+    private final HttpFetcher http;
 
-    public Crawler(CrawlerProperties props) {
+    public Crawler(CrawlerProperties props, HttpFetcher http) {
         this.props = props;
-        this.guard = new HostGuard(props.allowPrivateHosts());
+        this.http = http;
     }
 
     private record Target(String url, int depth) {
@@ -35,9 +32,10 @@ public class Crawler {
 
     /** Crawls up to maxPages pages from the site root, emitting each result to sink. Returns pages emitted. */
     public int crawl(URI root, int maxPages, Consumer<PageSnapshot> sink) throws InterruptedException {
-        guard.check(root);
+        http.checkHost(root);
         String siteHost = root.getHost();
-        RobotsRules robots = loadRobots(root);
+        RobotsRules robots = http.getText(root.resolve("/robots.txt"))
+                .map(RobotsRules::parse).orElse(RobotsRules.allowAll());
 
         Deque<Target> frontier = new ArrayDeque<>();
         Set<String> seen = new HashSet<>();
@@ -61,14 +59,11 @@ public class Crawler {
             sink.accept(snap);
             emitted++;
 
-            for (String link : snap.discoveredInternalUrls()) {
+            for (String link : snap.outlinks()) {
                 URI u = UrlUtils.parseHttp(link);
-                if (u == null || !UrlUtils.sameSite(siteHost, u.getHost()) || UrlUtils.looksLikeAsset(u)) {
-                    continue;
-                }
-                String norm = UrlUtils.normalize(u);
-                if (seen.add(norm)) {
-                    frontier.add(new Target(norm, t.depth() + 1));
+                if (u != null && UrlUtils.sameSite(siteHost, u.getHost()) && !UrlUtils.looksLikeAsset(u)
+                        && seen.add(link)) {
+                    frontier.add(new Target(link, t.depth() + 1));
                 }
             }
             Thread.sleep(props.delayBetweenRequests());
@@ -79,15 +74,15 @@ public class Crawler {
     private PageSnapshot fetch(URI uri, int depth, String siteHost) {
         long started = System.nanoTime();
         try {
-            guard.check(uri);
-            Connection.Response res = connect(uri.toString()).execute();
+            Connection.Response res = http.get(uri);
             int ms = (int) ((System.nanoTime() - started) / 1_000_000);
             int status = res.statusCode();
             String contentType = res.contentType();
 
             if (status >= 300 && status < 400 && res.hasHeader("Location")) {
-                String location = uri.resolve(res.header("Location")).toString();
-                return PageSnapshot.nonHtml(uri.toString(), depth, status, contentType, ms, List.of(location));
+                URI target = UrlUtils.parseHttp(uri.resolve(res.header("Location")).toString());
+                List<String> next = target == null ? List.of() : List.of(UrlUtils.normalize(target));
+                return PageSnapshot.nonHtml(uri.toString(), depth, status, contentType, ms, next);
             }
             if (contentType != null && contentType.contains("html")) {
                 return PageAnalyzer.analyze(res.parse(), uri.toString(), depth, status, contentType, ms,
@@ -95,27 +90,8 @@ public class Crawler {
             }
             return PageSnapshot.nonHtml(uri.toString(), depth, status, contentType, ms, List.of());
         } catch (IOException | IllegalArgumentException e) {
-            // Network error or blocked host: record the URL with no status so the audit can report it.
+            // Network error or blocked host: keep the URL with no status so the audit reports it.
             return PageSnapshot.nonHtml(uri.toString(), depth, null, null, null, List.of());
         }
-    }
-
-    private RobotsRules loadRobots(URI root) {
-        try {
-            Connection.Response res = connect(root.resolve("/robots.txt").toString()).execute();
-            return res.statusCode() == 200 ? RobotsRules.parse(res.body()) : RobotsRules.allowAll();
-        } catch (IOException e) {
-            return RobotsRules.allowAll();
-        }
-    }
-
-    private Connection connect(String url) {
-        return Jsoup.connect(url)
-                .userAgent(props.userAgent())
-                .timeout((int) props.timeout().toMillis())
-                .followRedirects(false)
-                .ignoreHttpErrors(true)
-                .ignoreContentType(true)
-                .maxBodySize(MAX_BODY_BYTES);
     }
 }

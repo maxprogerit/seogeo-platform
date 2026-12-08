@@ -13,6 +13,8 @@ public interface PageRepository extends JpaRepository<com.seogeo.crawl.Page, UUI
     Page<com.seogeo.crawl.Page> findAllByTenantIdAndCrawlJobIdOrderByDepthAscUrlAsc(
             UUID tenantId, UUID crawlJobId, Pageable pageable);
 
+    java.util.List<com.seogeo.crawl.Page> findAllByCrawlJobId(UUID crawlJobId);
+
     @Modifying
     @Query("delete from Page p where p.crawlJobId = :crawlJobId")
     void deleteAllByCrawlJobId(UUID crawlJobId);

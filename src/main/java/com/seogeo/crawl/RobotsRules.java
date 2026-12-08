@@ -5,27 +5,34 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Minimal robots.txt support: Allow/Disallow prefixes from the "User-agent: *" group,
- * longest match wins. Wildcards and per-bot groups are a later improvement.
+ * robots.txt support: Allow/Disallow prefixes, longest match wins.
+ * A bot uses the group naming it; if none does, the "*" group.
+ * Wildcards (* and $ inside paths) are not supported yet.
  */
-final class RobotsRules {
+public final class RobotsRules {
 
     private record Rule(String prefix, boolean allow) {
     }
 
-    private final List<Rule> rules;
-
-    private RobotsRules(List<Rule> rules) {
-        this.rules = rules;
+    private record Group(List<String> agents, List<Rule> rules) {
     }
 
-    static RobotsRules allowAll() {
-        return new RobotsRules(List.of());
+    private final List<Group> groups;
+    private final List<String> sitemaps;
+
+    private RobotsRules(List<Group> groups, List<String> sitemaps) {
+        this.groups = groups;
+        this.sitemaps = sitemaps;
     }
 
-    static RobotsRules parse(String robotsTxt) {
-        List<Rule> rules = new ArrayList<>();
-        boolean inStarGroup = false;
+    public static RobotsRules allowAll() {
+        return new RobotsRules(List.of(), List.of());
+    }
+
+    public static RobotsRules parse(String robotsTxt) {
+        List<Group> groups = new ArrayList<>();
+        List<String> sitemaps = new ArrayList<>();
+        Group current = null;
         boolean lastWasAgent = false;
         for (String raw : robotsTxt.split("\\R")) {
             String line = raw.contains("#") ? raw.substring(0, raw.indexOf('#')) : raw;
@@ -35,20 +42,40 @@ final class RobotsRules {
             }
             String key = line.substring(0, colon).trim().toLowerCase(Locale.ROOT);
             String value = line.substring(colon + 1).trim();
-            if (key.equals("user-agent")) {
-                inStarGroup = (lastWasAgent && inStarGroup) || value.equals("*");
-                lastWasAgent = true;
-                continue;
-            }
-            lastWasAgent = false;
-            if (inStarGroup && (key.equals("disallow") || key.equals("allow")) && !value.isEmpty()) {
-                rules.add(new Rule(value, key.equals("allow")));
+            switch (key) {
+                case "user-agent" -> {
+                    if (current == null || !lastWasAgent) {
+                        current = new Group(new ArrayList<>(), new ArrayList<>());
+                        groups.add(current);
+                    }
+                    current.agents().add(value.toLowerCase(Locale.ROOT));
+                    lastWasAgent = true;
+                }
+                case "allow", "disallow" -> {
+                    lastWasAgent = false;
+                    if (current != null && !value.isEmpty()) {
+                        current.rules().add(new Rule(value, key.equals("allow")));
+                    }
+                }
+                case "sitemap" -> {
+                    lastWasAgent = false;
+                    if (!value.isEmpty()) {
+                        sitemaps.add(value);
+                    }
+                }
+                default -> lastWasAgent = false;
             }
         }
-        return new RobotsRules(rules);
+        return new RobotsRules(groups, sitemaps);
     }
 
-    boolean isAllowed(String path) {
+    /** Rules for generic crawlers ("*" group). */
+    public boolean isAllowed(String path) {
+        return isAllowed("*", path);
+    }
+
+    public boolean isAllowed(String botToken, String path) {
+        List<Rule> rules = rulesFor(botToken.toLowerCase(Locale.ROOT));
         Rule best = null;
         for (Rule r : rules) {
             if (path.startsWith(r.prefix()) && (best == null || r.prefix().length() > best.prefix().length())) {
@@ -56,5 +83,30 @@ final class RobotsRules {
             }
         }
         return best == null || best.allow();
+    }
+
+    public List<String> sitemaps() {
+        return sitemaps;
+    }
+
+    private List<Rule> rulesFor(String bot) {
+        if (!bot.equals("*")) {
+            List<Rule> specific = new ArrayList<>();
+            for (Group g : groups) {
+                if (g.agents().contains(bot)) {
+                    specific.addAll(g.rules());
+                }
+            }
+            if (!specific.isEmpty() || groups.stream().anyMatch(g -> g.agents().contains(bot))) {
+                return specific;
+            }
+        }
+        List<Rule> star = new ArrayList<>();
+        for (Group g : groups) {
+            if (g.agents().contains("*")) {
+                star.addAll(g.rules());
+            }
+        }
+        return star;
     }
 }

@@ -27,4 +27,24 @@ class RobotsRulesTest {
     void emptyDisallowAllowsEverything() {
         assertThat(RobotsRules.parse("User-agent: *\nDisallow:").isAllowed("/anything")).isTrue();
     }
+
+    @Test
+    void botSpecificGroupOverridesStar() {
+        RobotsRules rules = RobotsRules.parse("""
+                User-agent: *
+                Allow: /
+
+                User-agent: GPTBot
+                User-agent: ClaudeBot
+                Disallow: /
+
+                Sitemap: https://example.nl/sitemap_index.xml
+                """);
+
+        assertThat(rules.isAllowed("/")).isTrue();
+        assertThat(rules.isAllowed("GPTBot", "/")).isFalse();
+        assertThat(rules.isAllowed("claudebot", "/blog")).isFalse();
+        assertThat(rules.isAllowed("PerplexityBot", "/")).isTrue();
+        assertThat(rules.sitemaps()).containsExactly("https://example.nl/sitemap_index.xml");
+    }
 }

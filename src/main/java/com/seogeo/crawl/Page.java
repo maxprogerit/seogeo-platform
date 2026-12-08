@@ -4,8 +4,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** One fetched URL within a crawl, with the on-page facts the audit works from. */
@@ -48,6 +51,22 @@ public class Page {
     private Boolean hasJsonLd;
     @Column(name = "response_ms")
     private Integer responseMs;
+    @Column(name = "html_lang")
+    private String htmlLang;
+    @Column(name = "has_viewport")
+    private Boolean hasViewport;
+    @Column(name = "h2_count")
+    private Integer h2Count;
+    @Column(name = "image_count")
+    private Integer imageCount;
+    @Column(name = "images_missing_alt")
+    private Integer imagesMissingAlt;
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "schema_types")
+    private String[] schemaTypes;
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(name = "outlinks")
+    private String[] outlinks;
     @Column(name = "fetched_at", nullable = false)
     private Instant fetchedAt;
 
@@ -75,6 +94,13 @@ public class Page {
         this.externalLinks = s.externalLinks();
         this.hasJsonLd = s.hasJsonLd();
         this.responseMs = s.responseMs();
+        this.htmlLang = s.htmlLang();
+        this.hasViewport = s.hasViewport();
+        this.h2Count = s.h2Count();
+        this.imageCount = s.imageCount();
+        this.imagesMissingAlt = s.imagesMissingAlt();
+        this.schemaTypes = s.schemaTypes() == null ? new String[0] : s.schemaTypes().toArray(String[]::new);
+        this.outlinks = s.outlinks() == null ? new String[0] : s.outlinks().toArray(String[]::new);
         this.fetchedAt = Instant.now();
     }
 
@@ -95,4 +121,11 @@ public class Page {
     public Integer getExternalLinks() { return externalLinks; }
     public Boolean getHasJsonLd() { return hasJsonLd; }
     public Integer getResponseMs() { return responseMs; }
+    public String getHtmlLang() { return htmlLang; }
+    public Boolean getHasViewport() { return hasViewport; }
+    public Integer getH2Count() { return h2Count; }
+    public Integer getImageCount() { return imageCount; }
+    public Integer getImagesMissingAlt() { return imagesMissingAlt; }
+    public List<String> getSchemaTypes() { return schemaTypes == null ? List.of() : List.of(schemaTypes); }
+    public List<String> getOutlinks() { return outlinks == null ? List.of() : List.of(outlinks); }
 }

@@ -1,5 +1,6 @@
 package com.seogeo.crawl;
 
+import com.seogeo.audit.AuditService;
 import com.seogeo.jobs.ClaimedJob;
 import com.seogeo.jobs.JobHandler;
 import com.seogeo.jobs.JobQueue;
@@ -31,9 +32,12 @@ public class CrawlJobHandler implements JobHandler {
     private final SiteRepository sites;
     private final Crawler crawler;
     private final TransactionTemplate tx;
+    private final AuditService auditService;
 
     public CrawlJobHandler(JobQueue queue, CrawlJobRepository crawlJobs, PageRepository pages,
-                           SiteRepository sites, Crawler crawler, TransactionTemplate tx) {
+                           SiteRepository sites, Crawler crawler, TransactionTemplate tx,
+                           AuditService auditService) {
+        this.auditService = auditService;
         this.queue = queue;
         this.crawlJobs = crawlJobs;
         this.pages = pages;
@@ -68,9 +72,11 @@ public class CrawlJobHandler implements JobHandler {
                     crawlJobs.updateProgress(crawl.getId(), count.get());
                 }
             });
+            // Completing the crawl and queueing its audit commit together.
             tx.executeWithoutResult(s -> {
                 CrawlJob c = crawlJobs.findById(crawlId).orElseThrow();
                 c.complete(total);
+                auditService.enqueueFor(c);
             });
             log.info("Crawl {} of {} finished: {} pages", crawlId, site.getHost(), total);
         } catch (Exception e) {

@@ -32,7 +32,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "app.crawler.allow-private-hosts=true",
         "app.crawler.delay-between-requests=0ms",
-        "app.jobs.poll-interval-ms=200"
+        "app.jobs.poll-interval-ms=200",
+        // The container stops before the cached context closes; don't let the poller hang shutdown.
+        "spring.datasource.hikari.connection-timeout=2000"
 })
 @AutoConfigureMockMvc
 @Testcontainers
@@ -60,7 +62,7 @@ class PlatformFlowIntegrationTest {
                 "/contact", "<html><head><title>Contact</title><meta name=robots content=noindex></head>"
                         + "<body>No h1 here</body></html>",
                 "/admin", "<html><body>secret</body></html>",
-                "/robots.txt", "User-agent: *\nDisallow: /admin\n");
+                "/robots.txt", "User-agent: *\nDisallow: /admin\n\nUser-agent: GPTBot\nDisallow: /\n");
         testSite = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         testSite.createContext("/", ex -> {
             String body = pages.get(ex.getRequestURI().getPath());
@@ -107,6 +109,16 @@ class PlatformFlowIntegrationTest {
         assertThat(contact).isNotNull();
         assertThat(contact.get("indexable").asBoolean()).isFalse();
         assertThat(contact.get("h1Count").asInt()).isZero();
+
+        // Crawl completion queues the audit automatically.
+        JsonNode report = awaitLatestAudit(siteId, token);
+        assertThat(report.get("audit").get("pagesAnalyzed").asInt()).isEqualTo(3);
+        assertThat(report.get("audit").get("score").asInt()).isBetween(1, 99);
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        report.get("issues").forEach(i -> codes.add(i.get("code").asString()));
+        assertThat(codes).contains("NO_HTTPS", "SITEMAP_MISSING", "LLMS_TXT_MISSING", "AI_CRAWLERS_BLOCKED",
+                "H1_MISSING", "NOINDEX_PAGES");
+        assertThat(report.get("issues").get(0).get("severity").asString()).isEqualTo("CRITICAL");
     }
 
     @Test
@@ -144,6 +156,19 @@ class PlatformFlowIntegrationTest {
         String res = mvc.perform(req).andExpect(status().is(expectedStatus))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(res);
+    }
+
+    private JsonNode awaitLatestAudit(String siteId, String token) throws Exception {
+        Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
+        while (Instant.now().isBefore(deadline)) {
+            var res = mvc.perform(get("/api/sites/" + siteId + "/audits/latest")
+                    .header("Authorization", "Bearer " + token)).andReturn().getResponse();
+            if (res.getStatus() == 200) {
+                return json.readTree(res.getContentAsString());
+            }
+            Thread.sleep(200);
+        }
+        throw new AssertionError("Audit for site " + siteId + " did not complete in time");
     }
 
     private JsonNode awaitCrawl(String crawlId, String token) throws Exception {

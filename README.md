@@ -4,7 +4,7 @@ A multi-tenant SaaS backend that helps small businesses get found in Google **an
 
 It crawls a business website, audits it for technical SEO and AI-readiness, builds a brand profile, generates and validates content with LLMs, publishes it to WordPress, and tracks how often AI assistants mention the brand.
 
-> Status: **milestone 1 (skeleton) done.** Auth, multi-tenancy, sites, a working crawler and the job queue are in place and covered by tests.
+> Status: **M1 and M2 done.** Auth, multi-tenancy, job queue, crawler and a 34-rule technical / on-page / AI-readiness audit with scoring, covered by unit and integration tests.
 
 ## Stack
 
@@ -34,6 +34,15 @@ Modular monolith: one deployable, packages split by feature (`auth`, `site`, `cr
 - **SSRF guard in the crawler.** Users submit arbitrary URLs, so private, loopback and link-local addresses are refused and redirects are followed manually so each hop is checked. Known gap: DNS rebinding.
 - **Polite crawling.** robots.txt (`User-agent: *` group), delay between requests, page cap per crawl, identifiable User-Agent.
 - **Idempotent jobs.** A retried crawl wipes the pages of its previous attempt before starting.
+- **Audit engine is a pure function.** `AuditEngine.run(AuditInput)` takes crawl facts plus robots.txt / sitemap / llms.txt and returns findings and scores, with no DB or network inside, so every rule is unit-tested. Issue titles and fixes live in the `IssueType` catalog in code; the DB stores codes and measured facts only.
+
+### Audit
+
+34 rules in three categories, each scored 0-100 (overall = 40% technical, 35% on-page, 25% AI readiness). A page-level issue costs `weight × (0.3 + 0.7 × share of affected pages)`; site-level issues cost the full weight (critical 30, high 15, medium 7, low 3).
+
+- **Technical:** HTTPS, robots.txt (blocks all / missing), XML sitemap (with sitemap indexes), 4xx / 5xx / fetch failures, broken internal links and links to redirects (with source → target), noindex, canonical missing / pointing elsewhere, slow responses, click depth, pages missing from the sitemap, sitemap URLs not linked internally, mobile viewport.
+- **On-page:** title missing / length / duplicates, meta description missing / length / duplicates, H1 missing / multiple, thin content, images without alt, missing `lang`.
+- **AI readiness (GEO):** GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-SearchBot, PerplexityBot, Google-Extended blocked in robots.txt; llms.txt; Organization / LocalBusiness schema; FAQPage schema; pages without structured data.
 
 ## Run locally
 
@@ -68,6 +77,10 @@ Tests (Docker must be running for Testcontainers):
 | GET | `/api/sites/{id}/crawls` | Crawl history |
 | GET | `/api/crawls/{id}` | Crawl status and progress |
 | GET | `/api/crawls/{id}/pages?page=0&size=50` | Crawled pages with on-page facts |
+| POST | `/api/crawls/{id}/audits` | Re-run the audit on a finished crawl (runs automatically after each crawl) |
+| GET | `/api/sites/{id}/audits` | Audit history |
+| GET | `/api/sites/{id}/audits/latest` | Latest report: scores + prioritized issues with fixes |
+| GET | `/api/audits/{id}` | Report by id |
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
@@ -79,7 +92,8 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
 ## Roadmap
 
 - [x] **M1. Skeleton:** auth, tenancy, sites, job queue, crawler, tests, Docker
-- [ ] **M2. Technical audit:** rule engine over crawled pages (titles, meta, H1, canonicals, duplicates, broken links, schema, llms.txt, sitemap), score + prioritized issues; PageSpeed API
+- [x] **M2. Technical audit:** 34 rules, category scores, prioritized issues with fixes, runs automatically after each crawl
+- [ ] **M2.1** Core Web Vitals via PageSpeed Insights API
 - [ ] **M3. Brand profile:** LLM structured output (tone, services, audiences, USPs, area, competitors), versioned prompts
 - [ ] **M4. Content pipeline:** generate → validate (brand fit, SEO checklist, duplication) → review (approve all / spot-check / autopilot) → WordPress publishing with meta + JSON-LD
 - [ ] **M5. GEO tracking:** scheduled prompt sets across several LLMs, N runs per prompt, mention rate, citations, share of voice vs competitors

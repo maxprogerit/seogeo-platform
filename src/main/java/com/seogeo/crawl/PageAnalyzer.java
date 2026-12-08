@@ -6,11 +6,19 @@ import org.jsoup.select.Elements;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-/** Pure function: HTML document -> on-page SEO facts. Easy to unit test. */
+/** Pure function: HTML document -> on-page SEO facts. */
 final class PageAnalyzer {
+
+    // Heuristic: picks "@type": "X" and "@type": ["X", "Y"] without full JSON-LD expansion.
+    private static final Pattern TYPE_FIELD = Pattern.compile("\"@type\"\\s*:\\s*(\"[^\"]+\"|\\[[^\\]]*\\])");
+    private static final Pattern QUOTED = Pattern.compile("\"([^\"]+)\"");
 
     private PageAnalyzer() {
     }
@@ -24,37 +32,59 @@ final class PageAnalyzer {
 
         int internal = 0;
         int external = 0;
-        List<String> discovered = new ArrayList<>();
+        Set<String> outlinks = new LinkedHashSet<>();
         for (Element a : doc.select("a[href]")) {
-            String abs = a.absUrl("href");
-            URI target = UrlUtils.parseHttp(abs);
+            URI target = UrlUtils.parseHttp(a.absUrl("href"));
             if (target == null) {
                 continue;
             }
             if (UrlUtils.sameSite(siteHost, target.getHost())) {
                 internal++;
-                if (!a.attr("rel").toLowerCase(Locale.ROOT).contains("nofollow")) {
-                    discovered.add(abs);
+                boolean nofollow = a.attr("rel").toLowerCase(Locale.ROOT).contains("nofollow");
+                if (!nofollow && !UrlUtils.looksLikeAsset(target)) {
+                    outlinks.add(UrlUtils.normalize(target));
                 }
             } else {
                 external++;
             }
         }
 
+        Elements images = doc.select("img");
+        int missingAlt = (int) images.stream().filter(img -> !img.hasAttr("alt")).count();
+
+        Elements jsonLd = doc.select("script[type=application/ld+json]");
+        Set<String> schemaTypes = new LinkedHashSet<>();
+        for (Element script : jsonLd) {
+            Matcher m = TYPE_FIELD.matcher(script.data());
+            while (m.find()) {
+                Matcher q = QUOTED.matcher(m.group(1));
+                while (q.find()) {
+                    schemaTypes.add(q.group(1));
+                }
+            }
+        }
+
         String text = doc.body() == null ? "" : doc.body().text();
         int words = text.isBlank() ? 0 : text.trim().split("\\s+").length;
+        Element html = doc.selectFirst("html");
 
         return new PageSnapshot(url, depth, status, contentType, responseMs,
                 emptyToNull(doc.title()),
                 attr(doc, "meta[name=description]", "content"),
                 h1s.isEmpty() ? null : h1s.first().text(),
                 h1s.size(),
+                doc.select("h2").size(),
                 canonical,
                 metaRobots,
                 status == 200 && !noindex(metaRobots) && !noindex(xRobotsTag),
                 words, internal, external,
-                !doc.select("script[type=application/ld+json]").isEmpty(),
-                discovered);
+                !jsonLd.isEmpty(),
+                new ArrayList<>(schemaTypes),
+                html == null ? null : emptyToNull(html.attr("lang")),
+                doc.selectFirst("meta[name=viewport]") != null,
+                images.size(),
+                missingAlt,
+                List.copyOf(outlinks));
     }
 
     private static boolean noindex(String directives) {
