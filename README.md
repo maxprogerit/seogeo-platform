@@ -1,10 +1,12 @@
 # SEO + GEO Platform
 
+[![CI](https://github.com/maxprogerit/seogeo-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/maxprogerit/seogeo-platform/actions/workflows/ci.yml)
+
 A multi-tenant SaaS (Spring Boot API + React dashboard) that helps small businesses get found in Google **and** recommended by AI assistants (ChatGPT, Claude, Gemini, Perplexity).
 
 It crawls a business website, audits it for technical SEO and AI-readiness, builds a brand profile, generates and validates content with LLMs, publishes it to WordPress, and tracks how often AI assistants mention the brand.
 
-> Status: **M1-M6 done.** Crawler, 34-rule SEO / AI-readiness audit, grounded LLM brand profile, a content pipeline that writes, checks, reviews and publishes pages to WordPress, AI visibility tracking with confidence intervals, per-tenant LLM cost control, and a React dashboard. 56 unit and integration tests.
+> Status: **M1-M6.1 done.** Crawler, 34-rule SEO / AI-readiness audit, grounded LLM brand profile, a content pipeline that writes, checks, reviews and publishes pages to WordPress, AI visibility tracking with confidence intervals, per-tenant LLM cost control, a React dashboard, CI and a ready-to-run hosted demo setup. Checked end to end against the OpenAI API (results below). 60 unit and integration tests.
 
 ![Overview](docs/screenshots/overview.png)
 
@@ -121,13 +123,44 @@ version ─► review policy ─┬─ needs human ─► NEEDS_REVIEW ─► ap
   link candidates), passes the same validators as real output (covered by a test) and logs estimated tokens, so
   the cost screens show realistic numbers.
 
+## Live check against OpenAI (December 2026)
+
+The full demo seeding (crawl → brand profile → 10 suggested questions → 8 GEO runs × 30 answers → 3 content drafts)
+was run against the real API with gpt-5.4-mini:
+
+| Step | Calls | Cost | Notes |
+|---|---|---|---|
+| Brand profile | 1 | $0.004 | grounded on 6 pages, 0 validator warnings, no repair needed |
+| Question suggestions | 1 | $0.002 | 10 natural customer questions, none contains the brand name |
+| GEO answers | 240 | $0.26 | ~2.5 s each, one malformed response recovered by the job retry and resumed run |
+| Content drafts + AI review | 6 | $0.026 | 3 drafts, 635+ words, all hard checks passed, scores 94-97; facts traced back to the site |
+| **Total** | **248** | **$0.29** | one demo rebuild |
+
+Findings that changed the code:
+- The fictional business is never named, as expected, and the fictional competitors are never named either, so share of
+  voice was a flat 0. This led to competitor candidates (above); on the next run they found Feenstra, RRS and the
+  directories Werkspot and Trustoo. The demo seeder now tracks the top two after its first run.
+- The first candidate filter let "Plumber" and "Severity" through; the question-word and lowercase rules were added
+  from these real answers.
+- A proxy returned JSON as `application/octet-stream`; the client now reads bytes and treats unreadable bodies as
+  retryable.
+- One draft opens with a keyword-stuffed sentence ("Need an emergency plumber Amsterdam homeowners can call…"): the
+  exact-match keyword check pushes the model there. Open item: allow close variants in the intro check.
+
+## Hosting the demo
+
+CI (`.github/workflows/ci.yml`) runs the backend tests with Testcontainers and the frontend build on every push, then
+builds the three images into GHCR on `main` and, once the server is set up, deploys over SSH and smoke-tests the URL.
+The public demo is locked down: sign-up off, the crawler may only reach the bundled demo site, a platform-wide daily AI
+budget, and a weekly reset of the demo workspace. Server setup, secrets and costs: [deploy/README.md](deploy/README.md).
+
 ## Run locally
 
 Requirements: JDK 21, Node 22, Docker.
 
 ```bash
 docker compose up -d postgres wordpress
-SPRING_PROFILES_ACTIVE=demo DEMO_SITE_URL=http://localhost:8090 ./mvnw spring-boot:run   # or without the demo profile
+SPRING_PROFILES_ACTIVE=demo DEMO_SITE_URL=http://localhost:8090 DEMO_PRIVATE_HOSTS=localhost ./mvnw spring-boot:run
 cd frontend && npm install && npm run dev                                                  # http://localhost:5173
 ```
 
@@ -201,8 +234,14 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
 - Each answer is stored as it arrives. A crashed run resumes and skips answered slots; a heartbeat keeps long runs
   from being reclaimed. At the daily LLM budget the run stops and is marked `PARTIAL`.
 - Honest limit: the API model without browsing is not the same as the ChatGPT app with web search. It measures what the
-  model knows about the brand, which is the slow-moving part GEO work tries to change. Cost: about $0.003 per answer
-  with gpt-5.4-mini at ~600 output tokens, so 30 prompts × 3 samples weekly ≈ $1.2/month per site.
+  model knows about the brand, which is the slow-moving part GEO work tries to change. Measured cost: about $0.0011
+  per answer with gpt-5.4-mini (~240 output tokens), so 30 prompts × 3 samples weekly ≈ $0.45/month per site.
+- Answers are collected 4 at a time (`app.geo.concurrency`) on virtual threads: a 30-answer run takes ~20 s instead of ~75 s.
+- **Competitor candidates.** Real assistants name real local firms, not the competitors a customer thought of. After each
+  run, bold names at the start of list items are collected, then filtered: Title Case only, not tracked, not made of the
+  question's own words, never written in lowercase elsewhere in the answers (that marks a common noun), seen in at least
+  two answers. The GEO tab offers them as one-click competitors, labelled as candidates to check: directories such as
+  Werkspot also show up and are useful to know about, but are not firms.
 
 ## Roadmap
 
@@ -210,10 +249,11 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
 - [x] **M2. Technical audit:** 34 rules, category scores, prioritized issues with fixes, runs automatically after each crawl
 - [ ] **M2.1** Core Web Vitals via PageSpeed Insights API
 - [x] **M3. Brand profile:** structured output, grounding validation with repair, versioned prompts and profiles, cost tracking and daily budget
-- [ ] **M3.1** Live tuning of the prompt on real sites (needs API key)
+- [ ] **M3.1** Live tuning of the prompts on real sites (first live pass done on the demo site, see above)
 - [x] **M4. Content pipeline:** generate → checklist + duplicate check + AI editor → one revision → review modes → WordPress publishing with SEO meta and JSON-LD
 - [ ] **M4.1** Keyword research (DataForSEO) to suggest which pages to create or optimize
 - [x] **M5. GEO tracking:** prompt sets (manual + AI-suggested), N samples per prompt, deterministic mention detection, Wilson interval, share of voice vs competitors, citations, weekly scheduler, resumable runs that stop at the budget
 - [ ] **M5.1** More engines (Gemini, Perplexity, Claude) behind the same `AnswerEngine` interface; web-search variants
 - [x] **M6. Dashboard + cost tracking:** React UI for every module, cost per day / task / model, offline demo mode with seeded workspace, Docker Compose stack, demo video
-- [ ] **M6.1** Hosted demo (needs a server and a domain), CI pipeline, end-to-end UI tests in CI
+- [x] **M6.1. CI + hosting:** GitHub Actions (tests, images, SSH deploy), production compose with Caddy HTTPS, demo guard rails, live OpenAI check, competitor candidates, parallel GEO runs
+- [ ] **M6.2** End-to-end UI tests (Playwright) in CI; the demo online on a server

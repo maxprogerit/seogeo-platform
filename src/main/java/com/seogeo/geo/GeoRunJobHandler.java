@@ -44,10 +44,12 @@ public class GeoRunJobHandler implements JobHandler {
     private final List<AnswerEngine> engines;
     private final JsonMapper json;
     private final TransactionTemplate tx;
+    private final GeoProperties props;
 
     public GeoRunJobHandler(JobQueue queue, GeoRunRepository runs, GeoPromptRepository prompts,
                             GeoBrandRepository brands, GeoAnswerRepository answers, SiteRepository sites,
-                            List<AnswerEngine> engines, JsonMapper json, TransactionTemplate tx) {
+                            List<AnswerEngine> engines, JsonMapper json, TransactionTemplate tx,
+                            GeoProperties props) {
         this.queue = queue;
         this.runs = runs;
         this.prompts = prompts;
@@ -57,6 +59,7 @@ public class GeoRunJobHandler implements JobHandler {
         this.engines = engines;
         this.json = json;
         this.tx = tx;
+        this.props = props;
     }
 
     @Override
@@ -82,38 +85,55 @@ public class GeoRunJobHandler implements JobHandler {
         answers.findAllByRunIdOrderByPromptTextAscEngineAscSampleNoAsc(runId)
                 .forEach(a -> done.add(slot(a.getPromptId(), a.getEngine(), a.getSampleNo())));
 
-        int failed = 0;
-        String stopReason = null;
-        outer:
+        record Slot(GeoPrompt prompt, AnswerEngine engine, int sample) {
+        }
+        List<Slot> todo = new java.util.ArrayList<>();
         for (GeoPrompt prompt : active) {
             for (AnswerEngine engine : selected) {
                 for (int sample = 1; sample <= run.getSamples(); sample++) {
-                    if (done.contains(slot(prompt.getId(), engine.name(), sample))) {
-                        continue;
-                    }
-                    queue.touch(job.id());
-                    LlmResponse r;
-                    try {
-                        r = engine.ask(run.getTenantId(), prompt.getText());
-                    } catch (BudgetExceededException e) {
-                        stopReason = e.getMessage();
-                        break outer;
-                    } catch (LlmException e) {
-                        failed++;
-                        log.warn("GEO run {}: {} failed on '{}': {}", runId, engine.name(), prompt.getText(),
-                                e.getMessage());
-                        continue;
-                    }
-                    MentionDetector.Analysis a = MentionDetector.analyze(r.content(), tracked, site.getHost());
-                    try {
-                        answers.save(new GeoAnswer(run, prompt, engine.name(), r.model(), sample, r.content(),
-                                json.writeValueAsString(a.mentions()), a.ownPosition(), a.citedUrls(), a.ownCited()));
-                    } catch (DataIntegrityViolationException duplicate) {
-                        // Another worker already stored this slot.
+                    if (!done.contains(slot(prompt.getId(), engine.name(), sample))) {
+                        todo.add(new Slot(prompt, engine, sample));
                     }
                 }
             }
         }
+
+        var failedCount = new java.util.concurrent.atomic.AtomicInteger();
+        var stop = new java.util.concurrent.atomic.AtomicReference<String>();
+        // Answers are independent, so a few run in parallel: a 30-answer run takes ~20 s instead of ~75 s.
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(props.concurrency(),
+                Thread.ofVirtual().name("geo-run-", 0).factory())) {
+            for (Slot s : todo) {
+                pool.submit(() -> {
+                    if (stop.get() != null) {
+                        return;
+                    }
+                    queue.touch(job.id());
+                    LlmResponse r;
+                    try {
+                        r = s.engine().ask(run.getTenantId(), s.prompt().getText());
+                    } catch (BudgetExceededException e) {
+                        stop.compareAndSet(null, e.getMessage());
+                        return;
+                    } catch (LlmException e) {
+                        failedCount.incrementAndGet();
+                        log.warn("GEO run {}: {} failed on '{}': {}", runId, s.engine().name(), s.prompt().getText(),
+                                e.getMessage());
+                        return;
+                    }
+                    MentionDetector.Analysis a = MentionDetector.analyze(r.content(), tracked, site.getHost());
+                    try {
+                        answers.save(new GeoAnswer(run, s.prompt(), s.engine().name(), r.model(), s.sample(),
+                                r.content(), json.writeValueAsString(a.mentions()), a.ownPosition(), a.citedUrls(),
+                                a.ownCited()));
+                    } catch (DataIntegrityViolationException duplicate) {
+                        // Another worker already stored this slot.
+                    }
+                });
+            }
+        } // close() waits for every submitted answer
+        int failed = failedCount.get();
+        String stopReason = stop.get();
         finish(runId, tracked, failed, stopReason);
     }
 
@@ -124,7 +144,10 @@ public class GeoRunJobHandler implements JobHandler {
                         json.readValue(a.getMentions(), new TypeReference<List<MentionDetector.Mention>>() {
                         }), a.isOwnCited()))
                 .toList();
-        GeoMetrics.Summary summary = GeoMetrics.compute(facts, tracked);
+        List<GeoAnswer> stored = answers.findAllByRunIdOrderByPromptTextAscEngineAscSampleNoAsc(runId);
+        GeoMetrics.Summary summary = GeoMetrics.compute(facts, tracked).withOtherNames(CompetitorCandidates.extract(
+                stored.stream().map(GeoAnswer::getAnswerText).toList(), tracked,
+                stored.stream().map(GeoAnswer::getPromptText).distinct().toList(), 8));
         tx.executeWithoutResult(s -> runs.findById(runId).orElseThrow()
                 .finish(summary, json.writeValueAsString(summary), failed, stopReason));
         log.info("GEO run {} finished: {} answers, own mention rate {}, share of voice {}{}", runId,

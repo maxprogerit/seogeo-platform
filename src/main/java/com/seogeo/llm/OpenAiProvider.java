@@ -64,13 +64,13 @@ public class OpenAiProvider implements LlmProvider {
         }
 
         long started = System.currentTimeMillis();
-        String raw;
+        byte[] bytes;
         try {
-            raw = http.post().uri("/chat/completions")
+            bytes = http.post().uri("/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(json.writeValueAsString(body))
                     .retrieve()
-                    .body(String.class);
+                    .body(byte[].class); // bytes: a proxy or gateway sometimes labels JSON application/octet-stream
         } catch (RestClientResponseException e) {
             HttpStatusCode code = e.getStatusCode();
             boolean retryable = code.value() == 429 || code.is5xxServerError();
@@ -78,7 +78,13 @@ public class OpenAiProvider implements LlmProvider {
                     retryable, e);
         } catch (ResourceAccessException e) {
             throw new LlmException("OpenAI unreachable: " + e.getMessage(), true, e);
+        } catch (org.springframework.web.client.RestClientException e) {
+            throw new LlmException("OpenAI response unreadable: " + e.getMessage(), true, e);
         }
+        if (bytes == null || bytes.length == 0) {
+            throw new LlmException("OpenAI returned an empty body", true, null);
+        }
+        String raw = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
         long latency = System.currentTimeMillis() - started;
         return parse(raw, latency, req.isStructured());
     }

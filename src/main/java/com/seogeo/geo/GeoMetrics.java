@@ -38,8 +38,16 @@ public final class GeoMetrics {
     public record PromptStats(UUID promptId, String prompt, int answers, double ownMentionRate, String leader) {
     }
 
+    /**
+     * @param otherNames business names the assistants recommended that are not tracked yet (competitor candidates)
+     */
     public record Summary(int answers, Own own, double shareOfVoice, List<BrandStats> brands,
-                          List<PromptStats> prompts, Map<String, Double> ownMentionRateByEngine) {
+                          List<PromptStats> prompts, Map<String, Double> ownMentionRateByEngine,
+                          List<CompetitorCandidates.Candidate> otherNames) {
+
+        public Summary withOtherNames(List<CompetitorCandidates.Candidate> names) {
+            return new Summary(answers, own, shareOfVoice, brands, prompts, ownMentionRateByEngine, names);
+        }
     }
 
     public static Summary compute(List<AnswerFacts> answers, List<GeoBrand> brands) {
@@ -90,7 +98,7 @@ public final class GeoMetrics {
             byEngine.put(e, rate(list.stream().filter(GeoMetrics::mentionsOwn).count(), list.size()));
         });
 
-        return new Summary(n, ownSummary, rate(ownMentions, totalMentions), brandStats, prompts, byEngine);
+        return new Summary(n, ownSummary, rate(ownMentions, totalMentions), brandStats, prompts, byEngine, List.of());
     }
 
     private static boolean mentionsOwn(AnswerFacts a) {

@@ -12,13 +12,21 @@ import java.net.UnknownHostException;
 final class HostGuard {
 
     private final boolean allowPrivate;
+    private final java.util.Set<String> allowedHosts;
 
     HostGuard(boolean allowPrivate) {
+        this(allowPrivate, java.util.List.of());
+    }
+
+    /** allowedHosts: exact host names that may resolve to a private address (e.g. the bundled demo site). */
+    HostGuard(boolean allowPrivate, java.util.List<String> allowedHosts) {
         this.allowPrivate = allowPrivate;
+        this.allowedHosts = java.util.Set.copyOf(allowedHosts);
     }
 
     void check(URI uri) {
-        if (allowPrivate) {
+        if (allowPrivate || (uri.getHost() != null
+                && allowedHosts.contains(uri.getHost().toLowerCase(java.util.Locale.ROOT)))) {
             return;
         }
         try {

@@ -10,13 +10,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class MetaController {
 
-    public record Meta(String llmProvider, boolean simulatedAi, String model, boolean demo) {
+    public record Meta(String llmProvider, boolean simulatedAi, String model, boolean demo, boolean registrationEnabled) {
     }
 
     private final Meta meta;
 
-    public MetaController(LlmProvider provider, LlmProperties props, @Value("${app.demo.enabled:false}") boolean demo) {
-        this.meta = new Meta(provider.name(), provider.name().equals("mock"), props.model(), demo);
+    public MetaController(LlmProvider provider, LlmProperties props, @Value("${app.demo.enabled:false}") boolean demo,
+                          @Value("${app.auth.registration-enabled:true}") boolean registration) {
+        this.meta = new Meta(provider.name(), provider.name().equals("mock"), props.model(), demo, registration);
     }
 
     @GetMapping("/api/meta")

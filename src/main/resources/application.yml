@@ -41,6 +41,7 @@ app:
     hard-max-pages: 500
     # SSRF guard: never fetch private/loopback addresses in production.
     allow-private-hosts: false
+    allowed-private-hosts: []
   llm:
     # openai | mock (offline templates, no key needed; see MockLlmProvider)
     provider: ${LLM_PROVIDER:openai}
@@ -50,6 +51,8 @@ app:
     model: ${LLM_MODEL:gpt-5.4-mini}
     timeout: 120s
     max-output-tokens: 8000
+    # Optional cap for all workspaces together (empty = off). Set it on any public deployment.
+    global-daily-budget-usd: ${LLM_GLOBAL_DAILY_BUDGET_USD:}
     daily-budget-usd-per-tenant: 2.00
     # USD per 1M tokens. Check https://openai.com/api/pricing before relying on these.
     pricing:
@@ -67,8 +70,13 @@ app:
     max-active-prompts: 30
     max-samples: 5
     min-days-between-runs: 6
+    concurrency: 4
     # Weekly, Monday 05:17 UTC
     schedule-cron: "0 17 5 * * MON"
+  auth:
+    registration-enabled: ${REGISTRATION_ENABLED:true}
   demo:
     enabled: false
+    # Rebuild the demo workspace on a schedule ("-" = never), e.g. weekly: "0 30 3 * * SUN"
+    reset-cron: ${DEMO_RESET_CRON:-}
     site-url: ${DEMO_SITE_URL:http://demo-site}

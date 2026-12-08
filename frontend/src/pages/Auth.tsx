@@ -56,13 +56,16 @@ export function LoginPage() {
         <ErrorText error={error} />
         <button className="btn primary" disabled={busy}>Log in</button>
       </form>
-      <p className="muted small">No account? <Link to="/register">Create a workspace</Link></p>
+      {meta.data?.registrationEnabled !== false && (
+        <p className="muted small">No account? <Link to="/register">Create a workspace</Link></p>
+      )}
     </AuthShell>
   )
 }
 
 export function RegisterPage() {
   const navigate = useNavigate()
+  const meta = useMeta()
   const [form, setForm] = useState({ companyName: '', email: '', password: '' })
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
@@ -85,13 +88,15 @@ export function RegisterPage() {
 
   return (
     <AuthShell title="Create a workspace">
-      <form onSubmit={submit}>
+      {meta.data?.registrationEnabled === false ? (
+        <p className="muted">Sign-up is switched off on this public demo. <Link to="/login">Open the demo workspace</Link> instead.</p>
+      ) : <form onSubmit={submit}>
         <label className="field">Company<input required value={form.companyName} onChange={set('companyName')} /></label>
         <label className="field">Email<input type="email" autoComplete="email" required value={form.email} onChange={set('email')} /></label>
         <label className="field">Password<input type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={set('password')} /></label>
         <ErrorText error={error} />
         <button className="btn primary" disabled={busy}>Create workspace</button>
-      </form>
+      </form>}
       <p className="muted small">Already have one? <Link to="/login">Log in</Link></p>
     </AuthShell>
   )

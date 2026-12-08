@@ -50,11 +50,15 @@ public class LlmGateway {
         if (req.tenantId() == null || props.dailyBudgetUsdPerTenant() == null) {
             return;
         }
-        BigDecimal spent = calls.costSince(req.tenantId(),
-                LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC));
+        var today = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
+        BigDecimal spent = calls.costSince(req.tenantId(), today);
         if (spent.compareTo(props.dailyBudgetUsdPerTenant()) >= 0) {
             throw new BudgetExceededException("Daily LLM budget of $" + props.dailyBudgetUsdPerTenant()
                     + " reached for this workspace");
+        }
+        if (props.globalDailyBudgetUsd() != null
+                && calls.totalCostSince(today).compareTo(props.globalDailyBudgetUsd()) >= 0) {
+            throw new BudgetExceededException("The platform's daily AI budget is used up; try again tomorrow");
         }
     }
 

@@ -112,7 +112,7 @@ export function GeoTab() {
 
       <div className="grid cols-2">
         <PromptsCard />
-        <BrandsCard />
+        <BrandsCard candidates={s?.otherNames ?? []} />
       </div>
 
       {!!runs.data?.length && (
@@ -178,7 +178,7 @@ function PromptsCard() {
   )
 }
 
-function BrandsCard() {
+function BrandsCard({ candidates }: { candidates: { name: string; answers: number }[] }) {
   const { site } = useSite()
   const qc = useQueryClient()
   const key = ['geo-brands', site.id]
@@ -189,6 +189,12 @@ function BrandsCard() {
     mutationFn: () => post(`/api/sites/${site.id}/geo/brands`, { name, aliases: aliases.split(',').map(a => a.trim()).filter(Boolean), domain: null }),
     onSuccess: () => { setName(''); setAliases(''); qc.invalidateQueries({ queryKey: key }) },
   })
+  const adopt = useMutation({
+    mutationFn: (n: string) => post(`/api/sites/${site.id}/geo/brands`, { name: n, aliases: [], domain: null }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+  })
+  const tracked = new Set((brands.data ?? []).map(b => b.name.toLowerCase()))
+  const fresh = candidates.filter(c => !tracked.has(c.name.toLowerCase()))
   const remove = useMutation({ mutationFn: (id: string) => del(`/api/geo/brands/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: key }) })
   return (
     <Card title="Tracked brands" hint="Your brand comes from the brand profile; add competitors to compare">
@@ -198,7 +204,18 @@ function BrandsCard() {
           <input style={{ flex: 1, minWidth: 140 }} value={aliases} onChange={e => setAliases(e.target.value)} placeholder="Other names, comma separated" aria-label="Aliases" />
           <button className="btn" disabled={add.isPending}>Add</button>
         </form>
-        <ErrorText error={add.error ?? remove.error} />
+        {fresh.length > 0 && (
+          <div className="stack" style={{ gap: 6 }}>
+            <p className="small muted" style={{ margin: 0 }}>Also named by AI in the latest run. Check that each is a real competitor, not a directory, before adding.</p>
+            <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+              {fresh.map(c => (
+                <button key={c.name} className="btn sm" disabled={adopt.isPending} onClick={() => adopt.mutate(c.name)}
+                  title={`Named in ${c.answers} answers`}>+ {c.name} <span className="faint">{c.answers}</span></button>
+              ))}
+            </div>
+          </div>
+        )}
+        <ErrorText error={add.error ?? remove.error ?? adopt.error} />
         {!brands.data?.length ? <p className="muted small">Your brand is added on the first run.</p> : (
           <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: 0, gap: 6 }}>
             {brands.data.map(b => (

@@ -4,8 +4,10 @@ app:
   llm:
     provider: ${LLM_PROVIDER:mock}
   crawler:
-    # The demo site runs in the same Docker network, i.e. on a private address.
-    allow-private-hosts: true
+    # The demo site runs in the same Docker network, i.e. on a private address. Only that host is let through:
+    # everything else keeps the SSRF guard, which matters on a public deployment.
+    allow-private-hosts: false
+    allowed-private-hosts: ${DEMO_PRIVATE_HOSTS:demo-site}
     delay-between-requests: 50ms
   jobs:
     poll-interval-ms: 300

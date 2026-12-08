@@ -20,7 +20,7 @@ class MockLlmProviderTest {
 
     final JsonMapper json = JsonMapper.builder().build();
     final MockLlmProvider mock = new MockLlmProvider(new LlmProperties("http://x", "", "gpt-5.4-mini",
-            Duration.ofSeconds(5), 1000, BigDecimal.ONE, Map.of()), json, null);
+            Duration.ofSeconds(5), 1000, BigDecimal.ONE, null, Map.of()), json, null);
     final UUID tenant = UUID.randomUUID();
 
     LlmResponse ask(String schema, String user) {

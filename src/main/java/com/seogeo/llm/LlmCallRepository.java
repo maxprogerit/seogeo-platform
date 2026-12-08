@@ -13,6 +13,9 @@ public interface LlmCallRepository extends JpaRepository<LlmCall, UUID> {
     @Query("select coalesce(sum(c.costUsd), 0) from LlmCall c where c.tenantId = :tenantId and c.createdAt >= :since")
     BigDecimal costSince(UUID tenantId, Instant since);
 
+    @Query("select coalesce(sum(c.costUsd), 0) from LlmCall c where c.createdAt >= :since")
+    BigDecimal totalCostSince(Instant since);
+
     interface UsageRow {
         String getPurpose();
         String getModel();

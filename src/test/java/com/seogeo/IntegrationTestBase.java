@@ -42,6 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest(properties = {
         "app.crawler.allow-private-hosts=true",
+        "app.geo.concurrency=1", // deterministic budget-stop test
         "app.crawler.delay-between-requests=0ms",
         "app.jobs.poll-interval-ms=200",
         "spring.datasource.hikari.connection-timeout=2000"

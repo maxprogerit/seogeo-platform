@@ -1,0 +1,67 @@
+# Production-style demo on one VM: Caddy (HTTPS) -> web (nginx + React) -> app (Spring Boot) -> Postgres.
+# Images come from GitHub Container Registry, built by .github/workflows/ci.yml.
+# Secrets live only in /opt/seogeo/.env on the server (see .env.example), never in the repository or CI.
+name: seogeo
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: seogeo
+      POSTGRES_USER: seogeo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seogeo -d seogeo"]
+      interval: 5s
+      retries: 20
+    mem_limit: 512m
+
+  app:
+    image: ghcr.io/maxprogerit/seogeo-platform-app:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/seogeo
+      DB_USER: seogeo
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_PROFILES_ACTIVE: demo
+      DEMO_SITE_URL: http://demo-site
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CRYPTO_KEY: ${CRYPTO_KEY:?set CRYPTO_KEY in .env}
+      # Public demo guard rails: only the demo workspace, a hard cap on AI spend, weekly rebuild.
+      REGISTRATION_ENABLED: "false"
+      LLM_GLOBAL_DAILY_BUDGET_USD: ${LLM_GLOBAL_DAILY_BUDGET_USD:-1.00}
+      DEMO_RESET_CRON: ${DEMO_RESET_CRON:-0 30 3 * * SUN}
+    mem_limit: 1g
+
+  web:
+    image: ghcr.io/maxprogerit/seogeo-platform-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on: [app]
+
+  demo-site:
+    image: ghcr.io/maxprogerit/seogeo-platform-demo-site:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

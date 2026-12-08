@@ -21,7 +21,7 @@ class LlmGatewayTest {
     private final LlmProvider provider = mock(LlmProvider.class);
     private final LlmCallRepository calls = mock(LlmCallRepository.class);
     private final LlmProperties props = new LlmProperties("x", "k", "gpt-5.4-mini", Duration.ofSeconds(1), 100,
-            new BigDecimal("1.00"), Map.of("gpt-5.4-mini",
+            new BigDecimal("1.00"), null, Map.of("gpt-5.4-mini",
             new LlmProperties.ModelPrice(new BigDecimal("0.75"), new BigDecimal("4.50"))));
     private final LlmGateway gateway = new LlmGateway(provider, calls, props);
     private final LlmRequest req = LlmRequest.structured(UUID.randomUUID(), "test", "t/v1", "sys",
@@ -46,6 +46,18 @@ class LlmGatewayTest {
         when(calls.costSince(any(), any())).thenReturn(new BigDecimal("1.00"));
         assertThatThrownBy(() -> gateway.complete(req)).isInstanceOf(BudgetExceededException.class);
         verify(provider, never()).complete(any());
+    }
+
+    @Test
+    void stopsWhenThePlatformWideBudgetIsSpent() {
+        LlmProperties capped = new LlmProperties("x", "k", "gpt-5.4-mini", java.time.Duration.ofSeconds(1), 100,
+                new BigDecimal("1.00"), new BigDecimal("5.00"), Map.of());
+        LlmGateway g = new LlmGateway(provider, calls, capped);
+        when(calls.costSince(any(), any())).thenReturn(BigDecimal.ZERO);
+        when(calls.totalCostSince(any())).thenReturn(new BigDecimal("5.01"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> g.complete(req))
+                .isInstanceOf(BudgetExceededException.class).hasMessageContaining("platform");
+        org.mockito.Mockito.verifyNoInteractions(provider);
     }
 
     @Test

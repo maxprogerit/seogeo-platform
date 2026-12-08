@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class OpenAiProviderTest {
 
     private final LlmProperties props = new LlmProperties("http://localhost:1", "test", "gpt-5.4-mini",
-            Duration.ofSeconds(5), 1000, BigDecimal.ONE, Map.of());
+            Duration.ofSeconds(5), 1000, BigDecimal.ONE, null, Map.of());
     private final OpenAiProvider provider = new OpenAiProvider(JsonMapper.builder().build(), props);
 
     @Test

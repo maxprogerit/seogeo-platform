@@ -82,9 +82,20 @@ public class DemoSeeder {
         });
     }
 
+    /**
+     * Public demos get edited by visitors (sites deleted, pages approved), so the workspace is rebuilt on a schedule.
+     * With a real LLM provider one rebuild costs roughly $0.30-0.40, so the default is weekly.
+     */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "${app.demo.reset-cron:-}", zone = "UTC")
+    public void reset() throws InterruptedException {
+        users.findByEmailIgnoreCase(EMAIL).ifPresent(u -> jdbc.update("DELETE FROM tenants WHERE id = ?", u.getTenantId()));
+        log.info("Demo workspace removed; rebuilding");
+        seed();
+    }
+
     void seed() throws InterruptedException {
         log.info("Seeding demo workspace {} for {}", EMAIL, siteUrl);
-        auth.register(new AuthDtos.RegisterRequest("Northside Plumbing (demo)", EMAIL, PASSWORD));
+        auth.createWorkspace(new AuthDtos.RegisterRequest("Northside Plumbing (demo)", EMAIL, PASSWORD));
         UUID tenant = users.findByEmailIgnoreCase(EMAIL).orElseThrow().getTenantId();
         Site site = sites.create(tenant, new SiteDtos.CreateSiteRequest(siteUrl, "Northside Plumbing"));
 
@@ -106,6 +117,9 @@ public class DemoSeeder {
             GeoRun run = geo.startRun(tenant, site.getId(), weeksAgo == 0 ? GeoRun.Trigger.MANUAL : GeoRun.Trigger.SCHEDULE);
             await(() -> geo.getRun(tenant, run.getId()).getStatus(),
                     s -> s != GeoRun.Status.QUEUED && s != GeoRun.Status.RUNNING);
+            if (weeksAgo == 7) {
+                trackRealCompetitors(tenant, site.getId(), run.getId());
+            }
             if (weeksAgo > 0) {
                 Duration back = Duration.ofDays(7L * weeksAgo);
                 jdbc.update("UPDATE geo_runs SET created_at = created_at - ?::interval, finished_at = finished_at - ?::interval "
@@ -120,6 +134,21 @@ public class DemoSeeder {
         content.create(tenant, site.getId(), new ContentDtos.CreateRequest(ContentType.OPTIMIZE_PAGE,
                 "leak repair amsterdam", List.of(), siteUrl.replaceAll("/$", "") + "/services/leak-repair", null));
         log.info("Demo workspace ready: log in as {} / {}", EMAIL, PASSWORD);
+    }
+
+    /**
+     * With a real LLM the assistants name real local firms, never the two fictional competitors, so share of voice
+     * stays at zero. Track the two firms named most often in the first run; with the mock provider there are none.
+     */
+    private void trackRealCompetitors(UUID tenant, UUID siteId, UUID runId) {
+        var summary = geo.parseSummary(geo.getRun(tenant, runId));
+        if (summary == null || summary.otherNames() == null) {
+            return;
+        }
+        summary.otherNames().stream().filter(c -> c.answers() >= 3).limit(2).forEach(c -> {
+            geo.addCompetitor(tenant, siteId, c.name(), List.of(), null);
+            log.info("Demo: tracking {} as a competitor (named in {} answers)", c.name(), c.answers());
+        });
     }
 
     private static <T> T await(Supplier<T> state, java.util.function.Predicate<T> done) throws InterruptedException {

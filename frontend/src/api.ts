@@ -43,7 +43,7 @@ export const del = (path: string) => api<void>(path, { method: 'DELETE' })
 
 // ------------------------------------------------------------------ types
 
-export type Meta = { llmProvider: string; simulatedAi: boolean; model: string; demo: boolean }
+export type Meta = { llmProvider: string; simulatedAi: boolean; model: string; demo: boolean; registrationEnabled: boolean }
 
 export type Site = {
   id: string; url: string; host: string; name: string | null
@@ -130,6 +130,8 @@ export type GeoSummary = {
   brands: { brandId: string; name: string; own: boolean; mentions: number; mentionRate: number; avgPosition: number | null; firstPlace: number }[]
   prompts: { promptId: string; prompt: string; answers: number; ownMentionRate: number; leader: string | null }[]
   ownMentionRateByEngine: Record<string, number>
+  /** Firms the assistants named that are not tracked: candidates, may include directories. Missing on old runs. */
+  otherNames?: { name: string; answers: number }[]
 }
 export type GeoRun = {
   id: string; status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED'; trigger: string; engines: string[]

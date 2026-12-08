@@ -22,7 +22,7 @@ public class HttpFetcher {
 
     public HttpFetcher(CrawlerProperties props) {
         this.props = props;
-        this.guard = new HostGuard(props.allowPrivateHosts());
+        this.guard = new HostGuard(props.allowPrivateHosts(), props.allowedPrivateHosts());
     }
 
     /** Throws IllegalArgumentException if the host is not allowed. */
