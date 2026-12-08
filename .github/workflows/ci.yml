@@ -47,9 +47,47 @@ jobs:
       - run: npm ci
       - run: npm run build   # tsc type check + vite build
 
+  e2e:
+    name: End-to-end UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # The real stack as users get it: nginx + React, Spring Boot in demo mode with the offline mock AI,
+      # Postgres and the demo site. No API key, no cost.
+      - name: Start the stack
+        run: docker compose --profile app up -d --build postgres app web demo-site
+      - name: Install Playwright
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run Playwright
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://localhost:3000
+          E2E_SITE_URL: http://demo-site   # the backend crawls it inside the Docker network
+        run: npx playwright test
+      - name: App logs
+        if: failure()
+        run: docker compose --profile app logs app --tail 300
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+
   images:
     name: Docker images
-    needs: [backend, frontend]
+    needs: [backend, frontend, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

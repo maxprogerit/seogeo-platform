@@ -149,7 +149,8 @@ Findings that changed the code:
 
 ## Hosting the demo
 
-CI (`.github/workflows/ci.yml`) runs the backend tests with Testcontainers and the frontend build on every push, then
+CI (`.github/workflows/ci.yml`) runs the backend tests with Testcontainers, the frontend build and the Playwright tests
+on every push, then
 builds the three images into GHCR on `main` and, once the server is set up, deploys over SSH and smoke-tests the URL.
 The public demo is locked down: sign-up off, the crawler may only reach the bundled demo site, a platform-wide daily AI
 budget, and a weekly reset of the demo workspace. Server setup, secrets and costs: [deploy/README.md](deploy/README.md).
@@ -176,6 +177,18 @@ Tests (Docker must be running for Testcontainers):
 ```bash
 ./mvnw test
 ```
+
+End-to-end UI tests (Playwright) run against the full stack in demo mode with the offline mock AI:
+
+```bash
+docker compose --profile app up -d --build
+cd frontend && npx playwright install chromium
+E2E_BASE_URL=http://localhost:3000 E2E_SITE_URL=http://demo-site npm run e2e
+```
+
+They cover login and the auth guard, a new workspace crawling and auditing a site, the audit filters, the brand
+profile, writing and approving a page, a manual AI visibility run and its answers, competitors, and the cost screen.
+CI runs them on every push; images are only built when they pass.
 
 ## API (current)
 
@@ -256,4 +269,5 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
 - [ ] **M5.1** More engines (Gemini, Perplexity, Claude) behind the same `AnswerEngine` interface; web-search variants
 - [x] **M6. Dashboard + cost tracking:** React UI for every module, cost per day / task / model, offline demo mode with seeded workspace, Docker Compose stack, demo video
 - [x] **M6.1. CI + hosting:** GitHub Actions (tests, images, SSH deploy), production compose with Caddy HTTPS, demo guard rails, live OpenAI check, competitor candidates, parallel GEO runs
-- [ ] **M6.2** End-to-end UI tests (Playwright) in CI; the demo online on a server
+- [x] **M6.2. End-to-end UI tests:** 12 Playwright tests against the Docker stack in CI, gating the image build
+- [ ] **M6.3** The demo online on a server
