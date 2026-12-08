@@ -1,6 +1,7 @@
-# Local dev stack.
-#   docker compose up -d postgres wordpress   -> DB + test WordPress, run the app from the IDE
-#   docker compose --profile app up -d --build -> everything in containers
+# Local stack.
+#   docker compose --profile app up -d --build -> full demo at http://localhost:3000 (no API key needed)
+#   docker compose up -d postgres wordpress     -> DB + test WordPress, run the app and `npm run dev` yourself
+# Real AI instead of the offline mock: LLM_PROVIDER=openai OPENAI_API_KEY=sk-... docker compose --profile app up -d
 services:
   postgres:
     image: postgres:16-alpine
@@ -46,10 +47,28 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/seogeo
       DB_USER: seogeo
       DB_PASSWORD: seogeo
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-demo}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      DEMO_SITE_URL: http://demo-site
       JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-please-0123456789}
       CRYPTO_KEY: ${CRYPTO_KEY:-ZGV2LW9ubHktY3J5cHRvLWtleS0zMi1ieXRlcy0hISE=}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports: ["8080:8080"]
+
+  # Dashboard (React build served by nginx, proxies /api to the app). http://localhost:3000
+  web:
+    profiles: [app]
+    build: ./frontend
+    depends_on: [app]
+    ports: ["3000:80"]
+
+  # Fictional business site the demo workspace crawls.
+  demo-site:
+    profiles: [app]
+    image: nginx:1.27-alpine
+    volumes:
+      - ./demo-site:/usr/share/nginx/html:ro
+      - ./demo-site/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
 volumes:
   pgdata:

@@ -1,0 +1,13 @@
+# Demo mode: everything works without an OpenAI key. AI output is simulated (MockLlmProvider)
+# and a demo workspace is seeded against the bundled demo site (see demo-site/ and DemoSeeder).
+app:
+  llm:
+    provider: ${LLM_PROVIDER:mock}
+  crawler:
+    # The demo site runs in the same Docker network, i.e. on a private address.
+    allow-private-hosts: true
+    delay-between-requests: 50ms
+  jobs:
+    poll-interval-ms: 300
+  demo:
+    enabled: true

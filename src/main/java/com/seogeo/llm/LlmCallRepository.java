@@ -34,4 +34,18 @@ public interface LlmCallRepository extends JpaRepository<LlmCall, UUID> {
              group by c.purpose, c.model
              order by c.purpose, c.model""")
     List<UsageRow> usageSince(UUID tenantId, Instant since);
+
+    interface DailyRow {
+        java.time.LocalDate getDay();
+        long getCalls();
+        BigDecimal getCostUsd();
+    }
+
+    @Query(value = """
+            select cast(created_at at time zone 'UTC' as date) as day, count(*) as calls,
+                   coalesce(sum(cost_usd), 0) as costUsd
+              from llm_calls
+             where tenant_id = :tenantId and created_at >= :since
+             group by 1 order by 1""", nativeQuery = true)
+    List<DailyRow> dailySince(UUID tenantId, Instant since);
 }

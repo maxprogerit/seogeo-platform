@@ -20,6 +20,7 @@ import java.util.Map;
  * The base URL is configurable so tests run against a local mock server.
  */
 @Component
+@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(value = "app.llm.provider", havingValue = "openai", matchIfMissing = true)
 public class OpenAiProvider implements LlmProvider {
 
     private final RestClient http;

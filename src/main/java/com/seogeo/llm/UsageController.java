@@ -17,10 +17,30 @@ public class UsageController {
 
     private final LlmCallRepository calls;
     private final CurrentUser currentUser;
+    private final LlmProperties props;
 
-    public UsageController(LlmCallRepository calls, CurrentUser currentUser) {
+    public UsageController(LlmCallRepository calls, CurrentUser currentUser, LlmProperties props) {
         this.calls = calls;
         this.currentUser = currentUser;
+        this.props = props;
+    }
+
+    public record DailyUsage(java.time.LocalDate day, long calls, BigDecimal costUsd) {
+    }
+
+    /** Cost per UTC day, with days without calls filled in as zero so charts have a continuous axis. */
+    @GetMapping("/api/usage/llm/daily")
+    public Map<String, Object> daily(@RequestParam(defaultValue = "30") int days) {
+        int d = Math.clamp(days, 1, 365);
+        java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        java.time.LocalDate first = today.minusDays(d - 1L);
+        Map<java.time.LocalDate, DailyUsage> byDay = new java.util.HashMap<>();
+        calls.dailySince(currentUser.tenantId(), first.atStartOfDay().toInstant(java.time.ZoneOffset.UTC))
+                .forEach(r -> byDay.put(r.getDay(), new DailyUsage(r.getDay(), r.getCalls(), r.getCostUsd())));
+        List<DailyUsage> series = first.datesUntil(today.plusDays(1))
+                .map(day -> byDay.getOrDefault(day, new DailyUsage(day, 0, BigDecimal.ZERO))).toList();
+        BigDecimal todayCost = series.getLast().costUsd();
+        return Map.of("days", series, "dailyBudgetUsd", props.dailyBudgetUsdPerTenant(), "todayCostUsd", todayCost);
     }
 
     public record UsageLine(String purpose, String model, long calls, long failed, long inputTokens,

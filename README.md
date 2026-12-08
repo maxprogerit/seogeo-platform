@@ -1,10 +1,32 @@
 # SEO + GEO Platform
 
-A multi-tenant SaaS backend that helps small businesses get found in Google **and** recommended by AI assistants (ChatGPT, Claude, Gemini, Perplexity).
+A multi-tenant SaaS (Spring Boot API + React dashboard) that helps small businesses get found in Google **and** recommended by AI assistants (ChatGPT, Claude, Gemini, Perplexity).
 
 It crawls a business website, audits it for technical SEO and AI-readiness, builds a brand profile, generates and validates content with LLMs, publishes it to WordPress, and tracks how often AI assistants mention the brand.
 
-> Status: **M1-M4 done.** Crawler, 34-rule SEO / AI-readiness audit, grounded LLM brand profile, and a content pipeline that writes, checks, reviews and publishes pages to WordPress, with per-tenant LLM cost control. 40 unit and integration tests.
+> Status: **M1-M6 done.** Crawler, 34-rule SEO / AI-readiness audit, grounded LLM brand profile, a content pipeline that writes, checks, reviews and publishes pages to WordPress, AI visibility tracking with confidence intervals, per-tenant LLM cost control, and a React dashboard. 56 unit and integration tests.
+
+![Overview](docs/screenshots/overview.png)
+
+**Try it in one command, no API key needed:**
+
+```bash
+docker compose --profile app up -d --build
+```
+
+Open http://localhost:3000 and click **Open the demo workspace**. The demo crawls a bundled fictional plumber site, audits it,
+builds the brand profile, writes three pages for review and backfills eight weekly AI visibility runs. In demo mode the AI
+is an offline mock (`LLM_PROVIDER=mock`): crawling, audit rules, quality checks, mention detection, statistics and cost
+accounting are the real code paths; generated texts and assistant answers are templates, and the UI says so in a banner.
+To use OpenAI instead: `LLM_PROVIDER=openai OPENAI_API_KEY=sk-... docker compose --profile app up -d --build`.
+
+A 40-second walkthrough: [docs/demo.mp4](docs/demo.mp4).
+
+| AI visibility | Content review |
+|---|---|
+| ![AI visibility](docs/screenshots/ai-visibility.png) | ![Content review](docs/screenshots/content-review.png) |
+| **Audit** | **AI usage and costs** |
+| ![Audit](docs/screenshots/audit.png) | ![Usage](docs/screenshots/usage.png) |
 
 ## Stack
 
@@ -16,7 +38,8 @@ It crawls a business website, audits it for technical SEO and AI-readiness, buil
 | Crawling | jsoup | HTML parsing with manual redirect handling |
 | LLM | OpenAI Chat Completions, Structured Outputs | Strict JSON schema; provider behind an interface |
 | Tests | JUnit 5, Testcontainers | Integration tests run against real Postgres |
-| Local env | Docker Compose | Postgres + WordPress as the publishing target |
+| Frontend | React 19, TypeScript, Vite, TanStack Query | Typed client mirrors the Java DTOs; charts are hand-written SVG |
+| Local env | Docker Compose | Postgres, app, dashboard (nginx), demo site, WordPress |
 
 ## Architecture
 
@@ -82,16 +105,34 @@ version ─► review policy ─┬─ needs human ─► NEEDS_REVIEW ─► ap
 - **On-page:** title missing / length / duplicates, meta description missing / length / duplicates, H1 missing / multiple, thin content, images without alt, missing `lang`.
 - **AI readiness (GEO):** GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-SearchBot, PerplexityBot, Google-Extended blocked in robots.txt; llms.txt; Organization / LocalBusiness schema; FAQPage schema; pages without structured data.
 
+### Dashboard (M6)
+
+- **One read model per screen.** `/api/dashboard` and `/api/sites/{id}/overview` aggregate crawl, audit, brand profile,
+  content counts and the AI visibility trend, so the UI does not fan out into six calls.
+- **Statistics shown honestly.** Mention rates always come with their 95% Wilson range (shaded band on the trend, range in
+  the tooltip), and the overview says "within noise" when a week-to-week change is smaller than that range.
+- **Charts.** Small SVG components instead of a chart library: 2px lines, hairline grid, one axis, crosshair tooltip,
+  direct end labels, a legend for two series. The two series colors were checked with a colorblind-safety validator;
+  status badges always pair color with a word.
+- **Safety.** Generated HTML is previewed in a sandboxed iframe; assistant answers are highlighted by splitting text, never
+  injected as HTML.
+- **Polling, not websockets.** Screens poll every 1.5 s only while something is queued or running.
+- **Offline mock provider.** `MockLlmProvider` answers every schema with output built from the request (pages, keyword,
+  link candidates), passes the same validators as real output (covered by a test) and logs estimated tokens, so
+  the cost screens show realistic numbers.
+
 ## Run locally
 
-Requirements: JDK 21, Docker.
+Requirements: JDK 21, Node 22, Docker.
 
 ```bash
 docker compose up -d postgres wordpress
-./mvnw spring-boot:run
+SPRING_PROFILES_ACTIVE=demo DEMO_SITE_URL=http://localhost:8090 ./mvnw spring-boot:run   # or without the demo profile
+cd frontend && npm install && npm run dev                                                  # http://localhost:5173
 ```
 
-Or everything in containers:
+The demo profile needs the demo site on the given URL, e.g. `python3 -m http.server 8090 -d demo-site` (links are
+extensionless, so nginx as in `docker-compose.yml` is closer to reality). Or run everything in containers:
 
 ```bash
 docker compose --profile app up -d --build
@@ -138,6 +179,10 @@ Tests (Docker must be running for Testcontainers):
 | POST / GET | `/api/sites/{id}/geo/runs` | Start a run (202) / run history = visibility trend |
 | GET | `/api/geo/runs/{id}` | Run with summary: mention rate + 95% interval, position, share of voice, per prompt and engine |
 | GET | `/api/geo/runs/{id}/answers` | Raw answers with detected mentions and cited URLs |
+| GET | `/api/dashboard` | All sites with latest scores, AI visibility and review counts |
+| GET | `/api/sites/{id}/overview` | Everything the site overview screen needs in one call |
+| GET | `/api/usage/llm/daily?days=30` | Cost per UTC day (zero-filled) and today vs the daily budget |
+| GET | `/api/meta` | Public: LLM provider and whether AI output is simulated |
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
@@ -170,4 +215,5 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
 - [ ] **M4.1** Keyword research (DataForSEO) to suggest which pages to create or optimize
 - [x] **M5. GEO tracking:** prompt sets (manual + AI-suggested), N samples per prompt, deterministic mention detection, Wilson interval, share of voice vs competitors, citations, weekly scheduler, resumable runs that stop at the budget
 - [ ] **M5.1** More engines (Gemini, Perplexity, Claude) behind the same `AnswerEngine` interface; web-search variants
-- [ ] **M6. Dashboard + cost tracking:** React UI, LLM/API cost per tenant, deploy, demo video
+- [x] **M6. Dashboard + cost tracking:** React UI for every module, cost per day / task / model, offline demo mode with seeded workspace, Docker Compose stack, demo video
+- [ ] **M6.1** Hosted demo (needs a server and a domain), CI pipeline, end-to-end UI tests in CI
