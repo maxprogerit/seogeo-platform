@@ -60,3 +60,10 @@ app:
   crypto:
     # base64 of 32 random bytes: openssl rand -base64 32. Override in every real environment.
     key: ${CRYPTO_KEY:ZGV2LW9ubHktY3J5cHRvLWtleS0zMi1ieXRlcy0hISE=}
+  geo:
+    openai-model: ${GEO_OPENAI_MODEL:gpt-5.4-mini}
+    max-active-prompts: 30
+    max-samples: 5
+    min-days-between-runs: 6
+    # Weekly, Monday 05:17 UTC
+    schedule-cron: "0 17 5 * * MON"

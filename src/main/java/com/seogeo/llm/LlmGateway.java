@@ -29,23 +29,24 @@ public class LlmGateway {
         this.props = props;
     }
 
-    public LlmResponse complete(StructuredRequest req) {
+    public LlmResponse complete(LlmRequest req) {
         checkBudget(req);
         LlmResponse r;
         try {
             r = provider.complete(req);
         } catch (LlmException e) {
-            calls.save(LlmCall.failure(req, provider.name(), props.model(), e.getMessage()));
+            calls.save(LlmCall.failure(req, provider.name(), req.model() != null ? req.model() : props.model(),
+                    e.getMessage()));
             throw e;
         }
-        LlmResponse priced = new LlmResponse(r.json(), r.model(), r.inputTokens(), r.outputTokens(),
+        LlmResponse priced = new LlmResponse(r.content(), r.model(), r.inputTokens(), r.outputTokens(),
                 cost(r), r.latencyMs());
         calls.save(LlmCall.success(req, provider.name(), priced));
         return priced;
     }
 
     /** Check-then-call: concurrent jobs can overshoot by a few calls, acceptable for a safety net. */
-    private void checkBudget(StructuredRequest req) {
+    private void checkBudget(LlmRequest req) {
         if (req.tenantId() == null || props.dailyBudgetUsdPerTenant() == null) {
             return;
         }

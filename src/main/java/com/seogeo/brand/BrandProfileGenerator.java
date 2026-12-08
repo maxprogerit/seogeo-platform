@@ -3,8 +3,8 @@ package com.seogeo.brand;
 import com.seogeo.llm.LlmGateway;
 import com.seogeo.llm.LlmResponse;
 import com.seogeo.llm.PromptTemplates;
-import com.seogeo.llm.StructuredRequest;
-import com.seogeo.llm.StructuredRequest.Message;
+import com.seogeo.llm.LlmRequest;
+import com.seogeo.llm.LlmRequest.Message;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -61,16 +61,16 @@ public class BrandProfileGenerator {
         messages.add(Message.user(renderPages(pages)));
 
         LlmResponse first = call(tenantId, system, messages);
-        Parsed attempt = parse(first.json(), pages);
+        Parsed attempt = parse(first.content(), pages);
         if (attempt.problems().isEmpty()) {
             return new Result(attempt.profile(), List.of(), first.model(), 1);
         }
 
-        messages.add(Message.assistant(first.json()));
+        messages.add(Message.assistant(first.content()));
         messages.add(Message.user("Your answer has these problems:\n- " + String.join("\n- ", attempt.problems())
                 + "\nReturn the full corrected profile. Remove anything you cannot support with the pages."));
         LlmResponse second = call(tenantId, system, messages);
-        Parsed repaired = parse(second.json(), pages);
+        Parsed repaired = parse(second.content(), pages);
         if (repaired.profile() == null) {
             throw new IllegalStateException("Model returned invalid JSON twice: " + repaired.problems());
         }
@@ -82,7 +82,7 @@ public class BrandProfileGenerator {
     }
 
     private LlmResponse call(UUID tenantId, String system, List<Message> messages) {
-        return llm.complete(new StructuredRequest(tenantId, PURPOSE, PROMPT_VERSION, system, List.copyOf(messages),
+        return llm.complete(LlmRequest.structured(tenantId, PURPOSE, PROMPT_VERSION, system, List.copyOf(messages),
                 "brand_profile", schema));
     }
 

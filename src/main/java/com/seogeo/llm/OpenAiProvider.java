@@ -45,18 +45,22 @@ public class OpenAiProvider implements LlmProvider {
     }
 
     @Override
-    public LlmResponse complete(StructuredRequest req) {
+    public LlmResponse complete(LlmRequest req) {
         List<Map<String, String>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "system", "content", req.system()));
+        if (req.system() != null) {
+            messages.add(Map.of("role", "system", "content", req.system()));
+        }
         req.messages().forEach(m -> messages.add(Map.of("role", m.role(), "content", m.content())));
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", props.model());
+        body.put("model", req.model() != null ? req.model() : props.model());
         body.put("messages", messages);
         body.put("max_completion_tokens", props.maxOutputTokens());
-        body.put("response_format", Map.of(
-                "type", "json_schema",
-                "json_schema", Map.of("name", req.schemaName(), "strict", true, "schema", req.jsonSchema())));
+        if (req.isStructured()) {
+            body.put("response_format", Map.of(
+                    "type", "json_schema",
+                    "json_schema", Map.of("name", req.schemaName(), "strict", true, "schema", req.jsonSchema())));
+        }
 
         long started = System.currentTimeMillis();
         String raw;
@@ -75,10 +79,15 @@ public class OpenAiProvider implements LlmProvider {
             throw new LlmException("OpenAI unreachable: " + e.getMessage(), true, e);
         }
         long latency = System.currentTimeMillis() - started;
-        return parse(raw, latency);
+        return parse(raw, latency, req.isStructured());
     }
 
     LlmResponse parse(String raw, long latencyMs) {
+        return parse(raw, latencyMs, true);
+    }
+
+    /** A cut-off JSON answer is useless; a cut-off text answer is still a valid sample. */
+    LlmResponse parse(String raw, long latencyMs, boolean structured) {
         JsonNode root = json.readTree(raw);
         JsonNode choice = root.path("choices").path(0);
         JsonNode message = choice.path("message");
@@ -90,7 +99,7 @@ public class OpenAiProvider implements LlmProvider {
         if (message.hasNonNull("refusal")) {
             throw new LlmException("Model refused: " + message.get("refusal").asString(), false);
         }
-        if (finish.equals("length")) {
+        if (finish.equals("length") && structured) {
             throw new LlmException("Answer truncated at max_completion_tokens=" + props.maxOutputTokens(), false);
         }
         String content = message.path("content").asString(null);

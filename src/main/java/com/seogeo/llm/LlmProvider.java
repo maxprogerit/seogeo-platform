@@ -6,5 +6,5 @@ public interface LlmProvider {
     String name();
 
     /** Returns the JSON text of the answer and token usage. Cost is added by the gateway. */
-    LlmResponse complete(StructuredRequest request);
+    LlmResponse complete(LlmRequest request);
 }

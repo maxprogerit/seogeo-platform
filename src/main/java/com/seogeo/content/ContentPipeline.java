@@ -4,8 +4,8 @@ import com.seogeo.brand.SourcePage;
 import com.seogeo.llm.LlmGateway;
 import com.seogeo.llm.LlmResponse;
 import com.seogeo.llm.PromptTemplates;
-import com.seogeo.llm.StructuredRequest;
-import com.seogeo.llm.StructuredRequest.Message;
+import com.seogeo.llm.LlmRequest;
+import com.seogeo.llm.LlmRequest.Message;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -55,17 +55,17 @@ public class ContentPipeline {
         conversation.add(Message.user(taskMessage(ctx)));
 
         LlmResponse first = draftCall(tenantId, system, conversation);
-        Evaluated v1 = evaluate(tenantId, first.json(), ctx);
+        Evaluated v1 = evaluate(tenantId, first.content(), ctx);
         int calls = 2;
         if (!v1.quality().needsRevision()) {
             return new Result(v1.draft(), v1.quality(), first.model(), calls);
         }
 
-        conversation.add(Message.assistant(first.json()));
+        conversation.add(Message.assistant(first.content()));
         conversation.add(Message.user("Revise the page. Fix every point below and return the complete page.\n- "
                 + String.join("\n- ", v1.quality().problemsForRevision())));
         LlmResponse second = draftCall(tenantId, system, conversation);
-        Evaluated v2 = evaluate(tenantId, second.json(), ctx);
+        Evaluated v2 = evaluate(tenantId, second.content(), ctx);
         calls += 2;
         // Keep the better of the two if the revision made things worse.
         Evaluated best = v2.quality().score() >= v1.quality().score() ? v2 : v1;
@@ -105,17 +105,17 @@ public class ContentPipeline {
     }
 
     private LlmResponse draftCall(UUID tenantId, String system, List<Message> conversation) {
-        return llm.complete(new StructuredRequest(tenantId, "content_draft", DRAFT_PROMPT, system,
+        return llm.complete(LlmRequest.structured(tenantId, "content_draft", DRAFT_PROMPT, system,
                 List.copyOf(conversation), "content_draft", draftSchema));
     }
 
     private ContentReview reviewCall(UUID tenantId, ContentDraft d, ContentContext ctx) {
         String message = "<brand_profile>\n" + json.writeValueAsString(ctx.brand()) + "\n</brand_profile>\n\n"
                 + "<draft>\n" + json.writeValueAsString(d) + "\n</draft>";
-        LlmResponse r = llm.complete(new StructuredRequest(tenantId, "content_review", REVIEW_PROMPT,
+        LlmResponse r = llm.complete(LlmRequest.structured(tenantId, "content_review", REVIEW_PROMPT,
                 prompts.load(REVIEW_PROMPT), List.of(Message.user(message)), "content_review", reviewSchema));
         try {
-            return json.readValue(r.json(), ContentReview.class);
+            return json.readValue(r.content(), ContentReview.class);
         } catch (JacksonException e) {
             throw new IllegalStateException("Model returned a review that does not match the schema");
         }

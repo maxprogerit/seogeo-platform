@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["prompts"],
+  "properties": {
+    "prompts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "intent"],
+        "properties": {
+          "text": { "type": "string" },
+          "intent": { "type": "string", "enum": ["recommendation", "best_in_area", "problem", "comparison", "price", "trust"] }
+        }
+      }
+    }
+  }
+}

@@ -43,7 +43,7 @@ public class LlmCall {
     protected LlmCall() {
     }
 
-    static LlmCall success(StructuredRequest req, String provider, LlmResponse r) {
+    static LlmCall success(LlmRequest req, String provider, LlmResponse r) {
         LlmCall c = base(req, provider, r.model(), "OK");
         c.inputTokens = r.inputTokens();
         c.outputTokens = r.outputTokens();
@@ -52,13 +52,13 @@ public class LlmCall {
         return c;
     }
 
-    static LlmCall failure(StructuredRequest req, String provider, String model, String error) {
+    static LlmCall failure(LlmRequest req, String provider, String model, String error) {
         LlmCall c = base(req, provider, model, "ERROR");
         c.error = error;
         return c;
     }
 
-    private static LlmCall base(StructuredRequest req, String provider, String model, String status) {
+    private static LlmCall base(LlmRequest req, String provider, String model, String status) {
         LlmCall c = new LlmCall();
         c.id = UUID.randomUUID();
         c.tenantId = req.tenantId();

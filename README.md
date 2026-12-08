@@ -129,6 +129,15 @@ Tests (Docker must be running for Testcontainers):
 | GET / PUT | `/api/content/{id}` | Page with current version, checks and editor review / save a human edit as a new version |
 | GET | `/api/content/{id}/versions` | Version history |
 | POST | `/api/content/{id}/approve`, `/reject`, `/revise`, `/publish` | Review actions; `revise` takes instructions for the AI |
+| GET / POST | `/api/sites/{id}/geo/prompts` | Customer questions to track (max 30 active per site) |
+| POST | `/api/sites/{id}/geo/prompts/suggest` | AI proposes questions from the brand profile (deduplicated, never naming the business) |
+| PUT / DELETE | `/api/geo/prompts/{id}` | Edit, pause or remove a question |
+| GET / POST | `/api/sites/{id}/geo/brands` | Own brand (created from the brand profile) and competitors with aliases and domains |
+| PUT / DELETE | `/api/geo/brands/{id}` | Edit a brand; the own brand cannot be deleted |
+| PUT | `/api/sites/{id}/geo/settings` | Weekly tracking on/off, samples per prompt (1-5) |
+| POST / GET | `/api/sites/{id}/geo/runs` | Start a run (202) / run history = visibility trend |
+| GET | `/api/geo/runs/{id}` | Run with summary: mention rate + 95% interval, position, share of voice, per prompt and engine |
+| GET | `/api/geo/runs/{id}/answers` | Raw answers with detected mentions and cited URLs |
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/api/auth/register -H 'Content-Type: application/json' \
@@ -136,6 +145,19 @@ TOKEN=$(curl -s -X POST localhost:8080/api/auth/register -H 'Content-Type: appli
 curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"url":"example.com"}'
 ```
+
+## GEO tracking: how it measures
+
+- The question is sent as a bare user message: no system prompt, no JSON schema, so the answer resembles what a customer gets.
+- AI answers vary, so each prompt is asked N times and the mention rate is reported with a 95% Wilson interval.
+  With 10 prompts × 3 samples a 50% rate has an interval of roughly 32-68%: small changes between weeks are noise.
+- Mentions are found in code, not by an LLM: brand name, the name without B.V./GmbH etc., aliases and domain,
+  accent- and case-insensitive, on word boundaries. Order of first appearance gives the position.
+- Each answer is stored as it arrives. A crashed run resumes and skips answered slots; a heartbeat keeps long runs
+  from being reclaimed. At the daily LLM budget the run stops and is marked `PARTIAL`.
+- Honest limit: the API model without browsing is not the same as the ChatGPT app with web search. It measures what the
+  model knows about the brand, which is the slow-moving part GEO work tries to change. Cost: about $0.003 per answer
+  with gpt-5.4-mini at ~300 tokens, so 30 prompts × 3 samples weekly ≈ $1.2/month per site.
 
 ## Roadmap
 
@@ -146,5 +168,6 @@ curl -s -X POST localhost:8080/api/sites -H "Authorization: Bearer $TOKEN" \
 - [ ] **M3.1** Live tuning of the prompt on real sites (needs API key)
 - [x] **M4. Content pipeline:** generate → checklist + duplicate check + AI editor → one revision → review modes → WordPress publishing with SEO meta and JSON-LD
 - [ ] **M4.1** Keyword research (DataForSEO) to suggest which pages to create or optimize
-- [ ] **M5. GEO tracking:** scheduled prompt sets across several LLMs, N runs per prompt, mention rate, citations, share of voice vs competitors
+- [x] **M5. GEO tracking:** prompt sets (manual + AI-suggested), N samples per prompt, deterministic mention detection, Wilson interval, share of voice vs competitors, citations, weekly scheduler, resumable runs that stop at the budget
+- [ ] **M5.1** More engines (Gemini, Perplexity, Claude) behind the same `AnswerEngine` interface; web-search variants
 - [ ] **M6. Dashboard + cost tracking:** React UI, LLM/API cost per tenant, deploy, demo video

@@ -24,8 +24,8 @@ class LlmGatewayTest {
             new BigDecimal("1.00"), Map.of("gpt-5.4-mini",
             new LlmProperties.ModelPrice(new BigDecimal("0.75"), new BigDecimal("4.50"))));
     private final LlmGateway gateway = new LlmGateway(provider, calls, props);
-    private final StructuredRequest req = new StructuredRequest(UUID.randomUUID(), "test", "t/v1", "sys",
-            List.of(StructuredRequest.Message.user("hi")), "s", Map.of());
+    private final LlmRequest req = LlmRequest.structured(UUID.randomUUID(), "test", "t/v1", "sys",
+            List.of(LlmRequest.Message.user("hi")), "s", Map.of());
 
     @Test
     void pricesDatedModelIdsByPrefixAndLogsTheCall() {

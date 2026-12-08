@@ -39,6 +39,12 @@ public class Site {
     @Column(name = "publish_status", nullable = false)
     private PublishStatus publishStatus = PublishStatus.DRAFT;
 
+    @Column(name = "geo_enabled", nullable = false)
+    private boolean geoEnabled;
+
+    @Column(name = "geo_samples", nullable = false)
+    private int geoSamples = 3;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -63,6 +69,14 @@ public class Site {
     public ReviewMode getReviewMode() { return reviewMode; }
     public int getSpotCheckPercent() { return spotCheckPercent; }
     public PublishStatus getPublishStatus() { return publishStatus; }
+
+    public boolean isGeoEnabled() { return geoEnabled; }
+    public int getGeoSamples() { return geoSamples; }
+
+    public void updateGeoSettings(boolean enabled, int samples) {
+        this.geoEnabled = enabled;
+        this.geoSamples = samples;
+    }
 
     public void updateSettings(ReviewMode reviewMode, int spotCheckPercent, PublishStatus publishStatus) {
         this.reviewMode = reviewMode;

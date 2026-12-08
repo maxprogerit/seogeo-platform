@@ -13,5 +13,7 @@ public interface SiteRepository extends JpaRepository<Site, UUID> {
 
     Optional<Site> findByIdAndTenantId(UUID id, UUID tenantId);
 
+    List<Site> findAllByGeoEnabledTrue();
+
     boolean existsByTenantIdAndHost(UUID tenantId, String host);
 }

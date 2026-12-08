@@ -74,6 +74,11 @@ public class JobQueue {
         }
     }
 
+    /** Heartbeat for long jobs, so the stale-job reaper does not hand them to another worker. */
+    public void touch(long jobId) {
+        jdbc.update("UPDATE jobs SET locked_at = now(), updated_at = now() WHERE id = ? AND status = 'RUNNING'", jobId);
+    }
+
     /** Returns jobs from crashed workers back to the queue. */
     public int releaseStale(Duration staleAfter) {
         return jdbc.update("""

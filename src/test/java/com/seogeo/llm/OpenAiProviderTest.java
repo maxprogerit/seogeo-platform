@@ -21,7 +21,7 @@ class OpenAiProviderTest {
         LlmResponse r = provider.parse("""
                 {"model":"gpt-5.4-mini-2026-03-17","choices":[{"message":{"content":"{\\"a\\":1}","refusal":null},
                  "finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":20}}""", 42);
-        assertThat(r.json()).isEqualTo("{\"a\":1}");
+        assertThat(r.content()).isEqualTo("{\"a\":1}");
         assertThat(r.model()).isEqualTo("gpt-5.4-mini-2026-03-17");
         assertThat(r.inputTokens()).isEqualTo(100);
         assertThat(r.outputTokens()).isEqualTo(20);
