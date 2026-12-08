@@ -26,8 +26,13 @@ only into this file. Without a domain, use the free `sslip.io` name of the serve
 2. Create an SSH key for CI and allow it on the server:
    ```bash
    ssh-keygen -t ed25519 -f seogeo-deploy -N ""            # on your machine
-   ssh-copy-id -i seogeo-deploy.pub deploy@SERVER_IP
    ssh-keyscan SERVER_IP                                     # output = DEPLOY_KNOWN_HOSTS
+   ```
+   The `deploy` user has no password, so add the public key on the server as root:
+   ```bash
+   install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
+   echo "PASTE seogeo-deploy.pub HERE" >> /home/deploy/.ssh/authorized_keys
+   chown deploy:deploy /home/deploy/.ssh/authorized_keys && chmod 600 /home/deploy/.ssh/authorized_keys
    ```
 3. Repository → Settings → Environments → New environment `demo`, add secrets:
    `DEPLOY_HOST` (server IP), `DEPLOY_USER` (`deploy`), `DEPLOY_SSH_KEY` (content of `seogeo-deploy`),
